@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.25)
 project(Reader
     VERSION 0.1.0
     DESCRIPTION "A modern C++23 reader application"
-    LANGUAGES CXX
+    LANGUAGES C CXX
 )
 
 # ==========================================
@@ -31,6 +31,10 @@ option(READER_ENABLE_ASAN
 
 option(READER_ENABLE_TSAN
     "Enable ThreadSanitizer" OFF
+)
+
+option(READER_ENABLE_WHISPER
+    "Enable whisper.cpp transcription" ON
 )
 
 # ==========================================
@@ -150,8 +154,6 @@ function(reader_enable_sanitizers target)
 
     if(READER_ENABLE_ASAN)
 
-        message(STATUS "ASan + UBSan enabled")
-
         target_compile_options(${target} PRIVATE
             -fsanitize=address,undefined
             -fno-omit-frame-pointer
@@ -169,8 +171,6 @@ function(reader_enable_sanitizers target)
         endif()
 
     elseif(READER_ENABLE_TSAN)
-
-        message(STATUS "TSan enabled")
 
         target_compile_options(${target} PRIVATE
             -fsanitize=thread
@@ -197,6 +197,10 @@ endfunction()
 
 include(FetchContent)
 
+# ------------------------------------------
+# spdlog
+# ------------------------------------------
+
 set(SPDLOG_BUILD_SHARED OFF CACHE BOOL "" FORCE)
 set(SPDLOG_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(SPDLOG_BUILD_EXAMPLE OFF CACHE BOOL "" FORCE)
@@ -210,34 +214,90 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(spdlog)
 
-FetchContent_Declare(
-    googletest
-    GIT_REPOSITORY https://github.com/google/googletest.git
-    GIT_TAG v1.17.0
-    GIT_SHALLOW TRUE
-)
+# ------------------------------------------
+# GoogleTest
+# ------------------------------------------
 
-set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
-set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
+if(READER_BUILD_TESTS)
 
-FetchContent_MakeAvailable(googletest)
+    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
+
+    FetchContent_Declare(
+        googletest
+        GIT_REPOSITORY https://github.com/google/googletest.git
+        GIT_TAG v1.17.0
+        GIT_SHALLOW TRUE
+    )
+
+    FetchContent_MakeAvailable(googletest)
+
+endif()
+
+# ------------------------------------------
+# whisper.cpp
+# ------------------------------------------
+
+if(READER_ENABLE_WHISPER)
+
+    set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+
+    set(WHISPER_CURL OFF CACHE BOOL "" FORCE)
+    set(WHISPER_SDL2 OFF CACHE BOOL "" FORCE)
+    set(WHISPER_COMMON_FFMPEG OFF CACHE BOOL "" FORCE)
+
+    set(WHISPER_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
+    set(WHISPER_ALL_WARNINGS_3RD_PARTY OFF CACHE BOOL "" FORCE)
+    set(WHISPER_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
+
+    # Disable Whisper's own sanitizer configuration.
+    # Reader applies sanitizers to its targets separately.
+    set(WHISPER_SANITIZE_ADDRESS OFF CACHE BOOL "" FORCE)
+    set(WHISPER_SANITIZE_THREAD OFF CACHE BOOL "" FORCE)
+    set(WHISPER_SANITIZE_UNDEFINED OFF CACHE BOOL "" FORCE)
+
+    if(READER_ENABLE_ASAN)
+        set(WHISPER_SANITIZE_ADDRESS ON CACHE BOOL "" FORCE)
+        set(WHISPER_SANITIZE_UNDEFINED ON CACHE BOOL "" FORCE)
+    elseif(READER_ENABLE_TSAN)
+        set(WHISPER_SANITIZE_THREAD ON CACHE BOOL "" FORCE)
+    endif()
+
+    set(WHISPER_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
+
+    set(WHISPER_SOURCE_DIR
+        "${PROJECT_SOURCE_DIR}/external/whisper.cpp"
+    )
+
+    if(NOT EXISTS "${WHISPER_SOURCE_DIR}/CMakeLists.txt")
+        message(FATAL_ERROR
+            "whisper.cpp not found at ${WHISPER_SOURCE_DIR}"
+        )
+    endif()
+
+    add_subdirectory(
+        "${WHISPER_SOURCE_DIR}"
+        "${CMAKE_BINARY_DIR}/external/whisper.cpp"
+        EXCLUDE_FROM_ALL
+    )
+
+endif()
 
 # ==========================================
 # Reader Library
 # ==========================================
 
 add_library(reader_lib
-    src/reader.cpp
     src/logging.cpp
+    src/AudioSource/AudioSource.cpp
 )
 
 target_include_directories(reader_lib
     PUBLIC
         ${PROJECT_SOURCE_DIR}/include
-)
-
-target_include_directories(reader_lib SYSTEM PUBLIC
-    ${spdlog_SOURCE_DIR}/include
+        ${PROJECT_SOURCE_DIR}/src
 )
 
 target_link_libraries(reader_lib
@@ -250,6 +310,15 @@ target_compile_features(reader_lib
         cxx_std_23
 )
 
+if(READER_ENABLE_WHISPER)
+
+    target_link_libraries(reader_lib
+        PRIVATE
+            whisper
+    )
+
+endif()
+
 reader_enable_warnings(reader_lib)
 reader_enable_sanitizers(reader_lib)
 
@@ -261,7 +330,10 @@ add_executable(reader
     src/main.cpp
 )
 
-target_link_libraries(reader PRIVATE reader_lib)
+target_link_libraries(reader
+    PRIVATE
+        reader_lib
+)
 
 reader_enable_warnings(reader)
 reader_enable_sanitizers(reader)
@@ -314,7 +386,7 @@ message(STATUS " Compiler: ${CMAKE_CXX_COMPILER_ID}")
 message(STATUS " Version: ${CMAKE_CXX_COMPILER_VERSION}")
 message(STATUS " Build Type: ${CMAKE_BUILD_TYPE}")
 message(STATUS " Tests: ${READER_BUILD_TESTS}")
-message(STATUS " Warnings: Enabled")
+message(STATUS " Whisper: ${READER_ENABLE_WHISPER}")
 message(STATUS " Warnings as errors: ${READER_WARNINGS_AS_ERRORS}")
 message(STATUS " ASan/UBSan: ${READER_ENABLE_ASAN}")
 message(STATUS " TSan: ${READER_ENABLE_TSAN}")
