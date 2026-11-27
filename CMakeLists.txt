@@ -252,8 +252,6 @@ if(READER_ENABLE_WHISPER)
     set(WHISPER_ALL_WARNINGS_3RD_PARTY OFF CACHE BOOL "" FORCE)
     set(WHISPER_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
 
-    # Disable Whisper's own sanitizer configuration.
-    # Reader applies sanitizers to its targets separately.
     set(WHISPER_SANITIZE_ADDRESS OFF CACHE BOOL "" FORCE)
     set(WHISPER_SANITIZE_THREAD OFF CACHE BOOL "" FORCE)
     set(WHISPER_SANITIZE_UNDEFINED OFF CACHE BOOL "" FORCE)
@@ -265,15 +263,14 @@ if(READER_ENABLE_WHISPER)
         set(WHISPER_SANITIZE_THREAD ON CACHE BOOL "" FORCE)
     endif()
 
-    set(WHISPER_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
-
     set(WHISPER_SOURCE_DIR
         "${PROJECT_SOURCE_DIR}/external/whisper.cpp"
     )
 
     if(NOT EXISTS "${WHISPER_SOURCE_DIR}/CMakeLists.txt")
         message(FATAL_ERROR
-            "whisper.cpp not found at ${WHISPER_SOURCE_DIR}"
+            "whisper.cpp not found at ${WHISPER_SOURCE_DIR}. "
+            "Initialize the git submodule first."
         )
     endif()
 
@@ -297,7 +294,6 @@ add_library(reader_lib
 target_include_directories(reader_lib
     PUBLIC
         ${PROJECT_SOURCE_DIR}/include
-        ${PROJECT_SOURCE_DIR}/src
 )
 
 target_link_libraries(reader_lib
@@ -310,17 +306,38 @@ target_compile_features(reader_lib
         cxx_std_23
 )
 
+reader_enable_warnings(reader_lib)
+reader_enable_sanitizers(reader_lib)
+
+# ==========================================
+# Transcription Library
+# ==========================================
+
 if(READER_ENABLE_WHISPER)
 
-    target_link_libraries(reader_lib
+    add_library(transcription_lib
+        src/Transcription/WhisperEngine.cpp
+    )
+
+    target_include_directories(transcription_lib
+        PUBLIC
+            ${PROJECT_SOURCE_DIR}/include
+    )
+
+    target_link_libraries(transcription_lib
         PRIVATE
             whisper
     )
 
-endif()
+    target_compile_features(transcription_lib
+        PUBLIC
+            cxx_std_23
+    )
 
-reader_enable_warnings(reader_lib)
-reader_enable_sanitizers(reader_lib)
+    reader_enable_warnings(transcription_lib)
+    reader_enable_sanitizers(transcription_lib)
+
+endif()
 
 # ==========================================
 # Reader Application
@@ -334,6 +351,13 @@ target_link_libraries(reader
     PRIVATE
         reader_lib
 )
+
+if(READER_ENABLE_WHISPER)
+    target_link_libraries(reader
+        PRIVATE
+            transcription_lib
+    )
+endif()
 
 reader_enable_warnings(reader)
 reader_enable_sanitizers(reader)
