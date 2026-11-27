@@ -215,6 +215,19 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(spdlog)
 
 # ------------------------------------------
+# FFmpeg
+# ------------------------------------------
+
+find_package(PkgConfig REQUIRED)
+
+pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET
+    libavformat
+    libavcodec
+    libavutil
+    libswresample
+)
+
+# ------------------------------------------
 # GoogleTest
 # ------------------------------------------
 
