@@ -14,6 +14,10 @@ default:
 build:
     {{python}} {{script}} build
 
+# Generate file for ALE setup
+ALE:
+    cmake -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
 # Build release version and run tests.
 release:
     {{python}} {{script}} release
