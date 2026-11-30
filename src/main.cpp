@@ -1,37 +1,32 @@
-#include "reader/logging.hpp"
-#include "reader/reader.hpp"
-
+#include "reader/audio/AudioLibraryDatabase.hpp"
+#include "reader/audio/AudioSource.hpp"
+#include "reader/audio/AudioTranscriber.hpp"
 #include <exception>
 #include <iostream>
-#include <spdlog/spdlog.h>
 
-int main(int argc, char* argv[]) {
-    reader::logging::initialize();
-
-    if (argc < 2) {
-        spdlog::error("Usage: reader <file_path>");
-        return 1;
-    }
-
+int main() {
     try {
-        reader::Reader file_reader;
+        // Initialize the Whisper transcriber with the model path
+        AudioTranscriber transcriber("external/whisper.cpp/models/ggml-base.bin");
 
-        const auto content = file_reader.read(argv[1]);
+        // Initialize SQLite database for metadata caching (WAL mode enabled for speed)
+        AudioLibraryDatabase database("data/audio_library.db");
 
-        std::cout << "========== FILE CONTENT ==========\n";
-        std::cout << content;
+        // Initialize the audio source book (scans directory, matches with SQLite)
+        AudioSource book("books/my-book", transcriber, database);
 
-        if (content.empty() || content.back() != '\n') {
-            std::cout << '\n';
-        }
+        // Display basic book statistics
+        std::cout << "Total duration (seconds): " << book.duration() << "\n";
+        std::cout << "Total samples: " << book.durationSamples() << "\n";
+        std::cout << "Total audio files: " << book.fileCount() << "\n";
 
-        std::cout << "==================================\n";
+        // Transcribe multiple small chunks efficiently (e.g. 30th minute, 60 seconds duration)
+        std::string text = book.transcribe(30.0 * 60.0, 60.0);
+        std::cout << "Transcription result:\n" << text << "\n";
 
-        spdlog::info("Application finished successfully");
-
-        return 0;
-    } catch (const std::exception& error) {
-        spdlog::critical("Application error: {}", error.what());
+    } catch (const std::exception& e) {
+        std::cerr << "Error: " << e.what() << "\n";
         return 1;
     }
+    return 0;
 }
