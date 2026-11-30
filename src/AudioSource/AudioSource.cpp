@@ -6,6 +6,181 @@
 #include <stdexcept>
 #include <unordered_map>
 
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/channel_layout.h>
+#include <libavutil/opt.h>
+#include <libswresample/swresample.h>
+}
+#include <algorithm>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace {
+
+constexpr int kRate = 16000;
+
+struct Decoder {
+    AVFormatContext* fmt = nullptr;
+    AVCodecContext* dec = nullptr;
+    SwrContext* swr = nullptr;
+    AVPacket* pkt = nullptr;
+    AVFrame* frame = nullptr;
+    int stream = -1;
+    AVRational tb{1, 1};
+    std::string path;
+    std::vector<float> tmp; // буфер ресемплера, переиспользуется
+
+    ~Decoder() { close(); }
+
+    void close() {
+        if (swr)
+            swr_free(&swr);
+        if (dec)
+            avcodec_free_context(&dec);
+        if (fmt)
+            avformat_close_input(&fmt);
+        if (pkt)
+            av_packet_free(&pkt);
+        if (frame)
+            av_frame_free(&frame);
+        stream = -1;
+        path.clear();
+    }
+
+    bool open(const std::string& p) {
+        close();
+        if (avformat_open_input(&fmt, p.c_str(), nullptr, nullptr) < 0) {
+            close();
+            return false;
+        }
+        if (avformat_find_stream_info(fmt, nullptr) < 0) {
+            close();
+            return false;
+        }
+
+        const AVCodec* codec = nullptr;
+        stream = av_find_best_stream(fmt, AVMEDIA_TYPE_AUDIO, -1, -1, &codec, 0);
+        if (stream < 0 || !codec) {
+            close();
+            return false;
+        }
+
+        dec = avcodec_alloc_context3(codec);
+        if (!dec) {
+            close();
+            return false;
+        }
+        avcodec_parameters_to_context(dec, fmt->streams[stream]->codecpar);
+        if (avcodec_open2(dec, codec, nullptr) < 0) {
+            close();
+            return false;
+        }
+        tb = fmt->streams[stream]->time_base;
+
+        AVChannelLayout out_layout;
+        av_channel_layout_default(&out_layout, 1); // mono
+        AVChannelLayout in_layout = dec->ch_layout;
+        if (in_layout.order == AV_CHANNEL_ORDER_UNSPEC)
+            av_channel_layout_default(&in_layout,
+                                      in_layout.nb_channels ? in_layout.nb_channels : 2);
+
+        if (swr_alloc_set_opts2(&swr, &out_layout, AV_SAMPLE_FMT_FLT, kRate, &in_layout,
+                                dec->sample_fmt, dec->sample_rate, 0, nullptr) < 0 ||
+            swr_init(swr) < 0) {
+            close();
+            return false;
+        }
+
+        pkt = av_packet_alloc();
+        frame = av_frame_alloc();
+        path = p;
+        return true;
+    }
+};
+
+thread_local Decoder g_dec;
+
+} // namespace
+
+std::vector<float> AudioSource::extractAudioSegmentDirect(const std::string& filePath,
+                                                          int64_t localStartSample,
+                                                          int64_t localDurationSamples) {
+    if (localDurationSamples <= 0)
+        return {};
+    if (localStartSample < 0)
+        localStartSample = 0;
+
+    std::vector<float> out(static_cast<size_t>(localDurationSamples), 0.0f); // хвост = тишина
+    Decoder& d = g_dec;
+
+    if (d.path != filePath && !d.open(filePath))
+        return out;
+
+    // --- seek на ближайшую точку ДО нужной позиции ---
+    const int64_t seekTs = av_rescale_q(localStartSample, AVRational{1, kRate}, d.tb);
+    if (av_seek_frame(d.fmt, d.stream, seekTs, AVSEEK_FLAG_BACKWARD) < 0) {
+        d.close();
+        return out;
+    }
+    avcodec_flush_buffers(d.dec);
+    swr_close(d.swr); // сбросить внутренние буферы ресемплера
+    swr_init(d.swr);
+
+    const int64_t endSample = localStartSample + localDurationSamples;
+    int64_t curPos = -1; // позиция (в сэмплах 16 кГц) первого сэмпла следующего блока
+    bool done = false;
+
+    auto handleFrame = [&](AVFrame* fr) {
+        if (curPos < 0) {
+            int64_t pts = fr->best_effort_timestamp;
+            curPos = (pts == AV_NOPTS_VALUE) ? localStartSample
+                                             : av_rescale_q(pts, d.tb, AVRational{1, kRate});
+        }
+        const int maxOut = swr_get_out_samples(d.swr, fr->nb_samples);
+        if (static_cast<int>(d.tmp.size()) < maxOut)
+            d.tmp.resize(maxOut);
+        uint8_t* outp = reinterpret_cast<uint8_t*>(d.tmp.data());
+        const int n = swr_convert(d.swr, &outp, maxOut,
+                                  const_cast<const uint8_t**>(fr->extended_data), fr->nb_samples);
+        if (n <= 0)
+            return;
+
+        const int64_t srcBeg = std::max<int64_t>(0, localStartSample - curPos);
+        const int64_t dstBeg = std::max<int64_t>(0, curPos - localStartSample);
+        const int64_t cnt = std::min<int64_t>(n - srcBeg, localDurationSamples - dstBeg);
+        if (cnt > 0)
+            std::memcpy(out.data() + dstBeg, d.tmp.data() + srcBeg, cnt * sizeof(float));
+
+        curPos += n;
+        if (curPos >= endSample)
+            done = true;
+    };
+
+    auto drain = [&]() {
+        while (!done && avcodec_receive_frame(d.dec, d.frame) == 0) {
+            handleFrame(d.frame);
+            av_frame_unref(d.frame);
+        }
+    };
+
+    while (!done && av_read_frame(d.fmt, d.pkt) >= 0) {
+        if (d.pkt->stream_index == d.stream) {
+            if (avcodec_send_packet(d.dec, d.pkt) >= 0)
+                drain();
+        }
+        av_packet_unref(d.pkt);
+    }
+    if (!done) { // EOF: вычитать остаток из декодера
+        avcodec_send_packet(d.dec, nullptr);
+        drain();
+    }
+    return out;
+}
+
 // Natural sorting functor for file names (e.g. 1.mp3, 2.mp3, 10.mp3)
 struct NaturalLess {
     bool operator()(const std::filesystem::path& lhs, const std::filesystem::path& rhs) const {
@@ -202,16 +377,6 @@ void AudioSource::synchronizeFiles() {
         database_.rollbackTransaction();
         throw;
     }
-}
-
-std::vector<float> AudioSource::extractAudioSegmentDirect(const std::string& filePath,
-                                                          int64_t localStartSample,
-                                                          int64_t localDurationSamples) {
-    // High-performance zero-disk-I/O extraction stub.
-    // In production, decode directly via C/C++ audio library into a std::vector<float> preallocated
-    // buffer.
-    std::vector<float> samples(localDurationSamples, 0.0f);
-    return samples;
 }
 
 std::string AudioSource::transcribe(double startSeconds, double durationSeconds) {

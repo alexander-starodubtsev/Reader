@@ -7,7 +7,7 @@
 int main() {
     try {
         // Initialize the Whisper transcriber with the model path
-        AudioTranscriber transcriber("external/whisper.cpp/models/ggml-base.bin");
+        AudioTranscriber transcriber(WHISPER_MODEL_PATH);
 
         // Initialize SQLite database for metadata caching (WAL mode enabled for speed)
         AudioLibraryDatabase database("data/audio_library.db");
@@ -21,7 +21,7 @@ int main() {
         std::cout << "Total audio files: " << book.fileCount() << "\n";
 
         // Transcribe multiple small chunks efficiently (e.g. 30th minute, 60 seconds duration)
-        std::string text = book.transcribe(30.0 * 60.0, 60.0);
+        std::string text = book.transcribe(0.0 * 60.0, 60.0);
         std::cout << "Transcription result:\n" << text << "\n";
 
     } catch (const std::exception& e) {
