@@ -1,6 +1,7 @@
 #include "reader/audio/AudioTranscriber.hpp"
 #include "whisper.h"
 #include <stdexcept>
+#include <thread>
 
 class AudioTranscriber::Impl {
   public:
@@ -9,6 +10,9 @@ class AudioTranscriber::Impl {
     explicit Impl(const std::string& modelPath) {
         // Use modern parameters initialization to avoid deprecation warnings
         struct whisper_context_params cparams = whisper_context_default_params();
+
+        cparams.use_gpu = true;
+
         ctx = whisper_init_from_file_with_params(modelPath.c_str(), cparams);
 
         if (!ctx) {
@@ -41,8 +45,13 @@ std::string AudioTranscriber::transcribeSamples(const std::vector<float>& sample
     whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     params.print_realtime = false;
     params.print_progress = false;
-    // Removed print_timings as it's not present in this whisper.cpp version
+    params.print_timestamps = false;
+
     params.language = "ru";
+    params.detect_language = false;
+    params.translate = false;
+
+    params.n_threads = std::min(4, static_cast<int>(std::thread::hardware_concurrency()));
 
     if (whisper_full(pImpl->ctx, params, samples.data(), samples.size()) != 0) {
         throw std::runtime_error("Failed to process audio samples through Whisper.");

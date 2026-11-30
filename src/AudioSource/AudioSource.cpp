@@ -2,9 +2,11 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-// #include <fstream>
+#include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <unordered_map>
+#include <vector>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -13,30 +15,21 @@ extern "C" {
 #include <libavutil/opt.h>
 #include <libswresample/swresample.h>
 }
-#include <algorithm>
-#include <cstring>
-#include <memory>
-#include <string>
-#include <vector>
 
 namespace {
 
 constexpr int kRate = 16000;
+constexpr const char* kCacheDirName = ".audio_cache";
 
-struct Decoder {
+// RAII обертка для безопасного управления ресурсами FFmpeg
+struct FFmpegDecoderContext {
     AVFormatContext* fmt = nullptr;
     AVCodecContext* dec = nullptr;
     SwrContext* swr = nullptr;
     AVPacket* pkt = nullptr;
     AVFrame* frame = nullptr;
-    int stream = -1;
-    AVRational tb{1, 1};
-    std::string path;
-    std::vector<float> tmp; // буфер ресемплера, переиспользуется
 
-    ~Decoder() { close(); }
-
-    void close() {
+    ~FFmpegDecoderContext() {
         if (swr)
             swr_free(&swr);
         if (dec)
@@ -47,139 +40,154 @@ struct Decoder {
             av_packet_free(&pkt);
         if (frame)
             av_frame_free(&frame);
-        stream = -1;
-        path.clear();
     }
 
-    bool open(const std::string& p) {
-        close();
-        if (avformat_open_input(&fmt, p.c_str(), nullptr, nullptr) < 0) {
-            close();
-            return false;
-        }
-        if (avformat_find_stream_info(fmt, nullptr) < 0) {
-            close();
-            return false;
-        }
-
-        const AVCodec* codec = nullptr;
-        stream = av_find_best_stream(fmt, AVMEDIA_TYPE_AUDIO, -1, -1, &codec, 0);
-        if (stream < 0 || !codec) {
-            close();
-            return false;
-        }
-
-        dec = avcodec_alloc_context3(codec);
-        if (!dec) {
-            close();
-            return false;
-        }
-        avcodec_parameters_to_context(dec, fmt->streams[stream]->codecpar);
-        if (avcodec_open2(dec, codec, nullptr) < 0) {
-            close();
-            return false;
-        }
-        tb = fmt->streams[stream]->time_base;
-
-        AVChannelLayout out_layout;
-        av_channel_layout_default(&out_layout, 1); // mono
-        AVChannelLayout in_layout = dec->ch_layout;
-        if (in_layout.order == AV_CHANNEL_ORDER_UNSPEC)
-            av_channel_layout_default(&in_layout,
-                                      in_layout.nb_channels ? in_layout.nb_channels : 2);
-
-        if (swr_alloc_set_opts2(&swr, &out_layout, AV_SAMPLE_FMT_FLT, kRate, &in_layout,
-                                dec->sample_fmt, dec->sample_rate, 0, nullptr) < 0 ||
-            swr_init(swr) < 0) {
-            close();
-            return false;
-        }
-
-        pkt = av_packet_alloc();
-        frame = av_frame_alloc();
-        path = p;
-        return true;
-    }
+    FFmpegDecoderContext(const FFmpegDecoderContext&) = delete;
+    FFmpegDecoderContext& operator=(const FFmpegDecoderContext&) = delete;
+    FFmpegDecoderContext() = default;
 };
 
-thread_local Decoder g_dec;
+// Полное декодирование аудиофайла в 16 кГц моно PCM float вектор
+std::vector<float> decodeAudioFileToFloat(const std::filesystem::path& filePath) {
+    FFmpegDecoderContext ctx;
 
-} // namespace
-
-std::vector<float> AudioSource::extractAudioSegmentDirect(const std::string& filePath,
-                                                          int64_t localStartSample,
-                                                          int64_t localDurationSamples) {
-    if (localDurationSamples <= 0)
-        return {};
-    if (localStartSample < 0)
-        localStartSample = 0;
-
-    std::vector<float> out(static_cast<size_t>(localDurationSamples), 0.0f); // хвост = тишина
-    Decoder& d = g_dec;
-
-    if (d.path != filePath && !d.open(filePath))
-        return out;
-
-    // --- seek на ближайшую точку ДО нужной позиции ---
-    const int64_t seekTs = av_rescale_q(localStartSample, AVRational{1, kRate}, d.tb);
-    if (av_seek_frame(d.fmt, d.stream, seekTs, AVSEEK_FLAG_BACKWARD) < 0) {
-        d.close();
-        return out;
+    if (avformat_open_input(&ctx.fmt, filePath.string().c_str(), nullptr, nullptr) < 0) {
+        throw std::runtime_error("Failed to open audio file: " + filePath.string());
     }
-    avcodec_flush_buffers(d.dec);
-    swr_close(d.swr); // сбросить внутренние буферы ресемплера
-    swr_init(d.swr);
 
-    const int64_t endSample = localStartSample + localDurationSamples;
-    int64_t curPos = -1; // позиция (в сэмплах 16 кГц) первого сэмпла следующего блока
-    bool done = false;
+    if (avformat_find_stream_info(ctx.fmt, nullptr) < 0) {
+        throw std::runtime_error("Failed to find stream info: " + filePath.string());
+    }
+
+    const AVCodec* codec = nullptr;
+    int streamIdx = av_find_best_stream(ctx.fmt, AVMEDIA_TYPE_AUDIO, -1, -1, &codec, 0);
+    if (streamIdx < 0 || !codec) {
+        throw std::runtime_error("No audio stream found in file: " + filePath.string());
+    }
+
+    ctx.dec = avcodec_alloc_context3(codec);
+    if (!ctx.dec) {
+        throw std::runtime_error("Failed to allocate codec context");
+    }
+
+    if (avcodec_parameters_to_context(ctx.dec, ctx.fmt->streams[streamIdx]->codecpar) < 0) {
+        throw std::runtime_error("Failed to copy codec parameters to context");
+    }
+
+    if (avcodec_open2(ctx.dec, codec, nullptr) < 0) {
+        throw std::runtime_error("Failed to open codec");
+    }
+
+    AVChannelLayout out_layout;
+    av_channel_layout_default(&out_layout, 1); // mono
+    AVChannelLayout in_layout = ctx.dec->ch_layout;
+    if (in_layout.order == AV_CHANNEL_ORDER_UNSPEC) {
+        av_channel_layout_default(&in_layout, in_layout.nb_channels ? in_layout.nb_channels : 2);
+    }
+
+    if (swr_alloc_set_opts2(&ctx.swr, &out_layout, AV_SAMPLE_FMT_FLT, kRate, &in_layout,
+                            ctx.dec->sample_fmt, ctx.dec->sample_rate, 0, nullptr) < 0 ||
+        swr_init(ctx.swr) < 0) {
+        throw std::runtime_error("Failed to initialize resampler for file: " + filePath.string());
+    }
+
+    ctx.pkt = av_packet_alloc();
+    ctx.frame = av_frame_alloc();
+    if (!ctx.pkt || !ctx.frame) {
+        throw std::runtime_error("Failed to allocate AVPacket or AVFrame");
+    }
+
+    std::vector<float> decodedSamples;
+    std::vector<float> tmpBuffer;
 
     auto handleFrame = [&](AVFrame* fr) {
-        if (curPos < 0) {
-            int64_t pts = fr->best_effort_timestamp;
-            curPos = (pts == AV_NOPTS_VALUE) ? localStartSample
-                                             : av_rescale_q(pts, d.tb, AVRational{1, kRate});
+        int maxOut = swr_get_out_samples(ctx.swr, fr->nb_samples);
+        if (static_cast<int>(tmpBuffer.size()) < maxOut) {
+            tmpBuffer.resize(maxOut);
         }
-        const int maxOut = swr_get_out_samples(d.swr, fr->nb_samples);
-        if (static_cast<int>(d.tmp.size()) < maxOut)
-            d.tmp.resize(maxOut);
-        uint8_t* outp = reinterpret_cast<uint8_t*>(d.tmp.data());
-        const int n = swr_convert(d.swr, &outp, maxOut,
-                                  const_cast<const uint8_t**>(fr->extended_data), fr->nb_samples);
-        if (n <= 0)
-            return;
-
-        const int64_t srcBeg = std::max<int64_t>(0, localStartSample - curPos);
-        const int64_t dstBeg = std::max<int64_t>(0, curPos - localStartSample);
-        const int64_t cnt = std::min<int64_t>(n - srcBeg, localDurationSamples - dstBeg);
-        if (cnt > 0)
-            std::memcpy(out.data() + dstBeg, d.tmp.data() + srcBeg, cnt * sizeof(float));
-
-        curPos += n;
-        if (curPos >= endSample)
-            done = true;
+        uint8_t* outp = reinterpret_cast<uint8_t*>(tmpBuffer.data());
+        int n = swr_convert(ctx.swr, &outp, maxOut, const_cast<const uint8_t**>(fr->extended_data),
+                            fr->nb_samples);
+        if (n > 0) {
+            decodedSamples.insert(decodedSamples.end(), tmpBuffer.begin(), tmpBuffer.begin() + n);
+        }
     };
 
     auto drain = [&]() {
-        while (!done && avcodec_receive_frame(d.dec, d.frame) == 0) {
-            handleFrame(d.frame);
-            av_frame_unref(d.frame);
+        while (avcodec_receive_frame(ctx.dec, ctx.frame) == 0) {
+            handleFrame(ctx.frame);
+            av_frame_unref(ctx.frame);
         }
     };
 
-    while (!done && av_read_frame(d.fmt, d.pkt) >= 0) {
-        if (d.pkt->stream_index == d.stream) {
-            if (avcodec_send_packet(d.dec, d.pkt) >= 0)
+    while (av_read_frame(ctx.fmt, ctx.pkt) >= 0) {
+        if (ctx.pkt->stream_index == streamIdx) {
+            if (avcodec_send_packet(ctx.dec, ctx.pkt) >= 0) {
                 drain();
+            }
         }
-        av_packet_unref(d.pkt);
+        av_packet_unref(ctx.pkt);
     }
-    if (!done) { // EOF: вычитать остаток из декодера
-        avcodec_send_packet(d.dec, nullptr);
-        drain();
+
+    // Flush decoder
+    avcodec_send_packet(ctx.dec, nullptr);
+    drain();
+
+    // Flush resampler remaining samples
+    int delayed = swr_get_out_samples(ctx.swr, 0);
+    if (delayed > 0) {
+        if (static_cast<int>(tmpBuffer.size()) < delayed) {
+            tmpBuffer.resize(delayed);
+        }
+        uint8_t* outp = reinterpret_cast<uint8_t*>(tmpBuffer.data());
+        int n = swr_convert(ctx.swr, &outp, delayed, nullptr, 0);
+        if (n > 0) {
+            decodedSamples.insert(decodedSamples.end(), tmpBuffer.begin(), tmpBuffer.begin() + n);
+        }
     }
+
+    return decodedSamples;
+}
+
+// Сохранение декодированных сэмплов в бинарный файл кэша
+void saveBinaryCache(const std::filesystem::path& cachePath, const std::vector<float>& samples) {
+    std::filesystem::create_directories(cachePath.parent_path());
+    std::ofstream file(cachePath, std::ios::binary);
+    if (!file) {
+        throw std::runtime_error("Failed to write binary cache file: " + cachePath.string());
+    }
+    file.write(reinterpret_cast<const char*>(samples.data()),
+               static_cast<std::streamsize>(samples.size() * sizeof(float)));
+}
+
+// Загрузка конкретного сегмента сэмплов из бинарного кэша
+std::vector<float> loadBinaryCacheSegment(const std::filesystem::path& cachePath,
+                                          int64_t startSample, int64_t durationSamples) {
+    std::ifstream file(cachePath, std::ios::binary | std::ios::ate);
+    if (!file) {
+        throw std::runtime_error("Failed to read binary cache file: " + cachePath.string());
+    }
+
+    auto fileSize = file.tellg();
+    int64_t totalSamples = static_cast<int64_t>(fileSize) / static_cast<int64_t>(sizeof(float));
+
+    std::vector<float> out(static_cast<size_t>(durationSamples), 0.0f);
+
+    if (startSample >= totalSamples || durationSamples <= 0) {
+        return out;
+    }
+
+    int64_t validSamples = std::min(durationSamples, totalSamples - startSample);
+    if (validSamples > 0) {
+        file.seekg(startSample * static_cast<int64_t>(sizeof(float)), std::ios::beg);
+        file.read(reinterpret_cast<char*>(out.data()),
+                  validSamples * static_cast<int64_t>(sizeof(float)));
+    }
+
     return out;
 }
+
+} // namespace
 
 // Natural sorting functor for file names (e.g. 1.mp3, 2.mp3, 10.mp3)
 struct NaturalLess {
@@ -210,12 +218,10 @@ struct NaturalLess {
                 if (lhsChar != rhsChar) {
                     return lhsChar < rhsChar;
                 }
-
                 ++lhsIndex;
                 ++rhsIndex;
             }
         }
-
         return lhs.size() < rhs.size();
     }
 
@@ -227,7 +233,6 @@ struct NaturalLess {
             number = (number * DECIMAL_BASE) + (str[index] - '0');
             ++index;
         }
-
         return number;
     }
 };
@@ -247,21 +252,12 @@ AudioSource::AudioSource(const std::string& directoryPath, AudioTranscriber& tra
 }
 
 double AudioSource::duration() const noexcept {
-    return static_cast<double>(totalDurationSamples_) / 16000.0;
+    return static_cast<double>(totalDurationSamples_) / static_cast<double>(kRate);
 }
 
 int64_t AudioSource::durationSamples() const noexcept { return totalDurationSamples_; }
 
 size_t AudioSource::fileCount() const noexcept { return cachedFiles_.size(); }
-
-int64_t AudioSource::getFileDurationInSamples(const std::filesystem::path& filePath) {
-    // NOTE: For maximum speed in production, use a fast C-library decoder (like libsndfile,
-    // minimp3, or FFmpeg libavformat) instead of spawning external ffprobe processes.
-    // Fallback implementation logic placeholder:
-    // Decode file or query audio stream info to get exact sample count at 16kHz mono.
-    // Example placeholder:
-    return 16000 * 60 * 10; // 10 minutes default fallback per file if decoder is integrated
-}
 
 void AudioSource::synchronizeFiles() {
     database_.beginTransaction();
@@ -308,6 +304,8 @@ void AudioSource::synchronizeFiles() {
         int64_t currentStartSample = 0;
         int64_t fileOrder = 1;
 
+        std::filesystem::path cacheDir = directoryPath_ / kCacheDirName;
+
         for (const auto& filePath : foundFiles) {
             std::string absFilePath = std::filesystem::absolute(filePath).string();
             auto fileSize = static_cast<int64_t>(std::filesystem::file_size(filePath));
@@ -319,18 +317,26 @@ void AudioSource::synchronizeFiles() {
             int64_t modTime = static_cast<int64_t>(std::chrono::system_clock::to_time_t(sctp));
 
             int64_t durationSamples = 0;
-            bool needsUpdate = true;
+            bool needsDecode = true;
+
+            std::filesystem::path cacheFilePath =
+                cacheDir / (filePath.filename().string() + ".bin");
 
             auto it = existingMap.find(absFilePath);
             if (it != existingMap.end()) {
-                if (it->second.fileSize == fileSize && it->second.modifiedAt == modTime) {
+                if (it->second.fileSize == fileSize && it->second.modifiedAt == modTime &&
+                    std::filesystem::exists(cacheFilePath)) {
                     durationSamples = it->second.durationSamples;
-                    needsUpdate = false;
+                    needsDecode = false;
                 }
             }
 
-            if (needsUpdate) {
-                durationSamples = getFileDurationInSamples(filePath);
+            if (needsDecode) {
+                // Полное декодирование файла в оперативную память при синхронизации
+                auto decodedSamples = decodeAudioFileToFloat(filePath);
+                durationSamples = static_cast<int64_t>(decodedSamples.size());
+                // Сохранение в бинарный кэш на диск
+                saveBinaryCache(cacheFilePath, decodedSamples);
             }
 
             AudioFileRecord rec;
@@ -354,6 +360,7 @@ void AudioSource::synchronizeFiles() {
             updatedRecords.push_back(rec);
         }
 
+        // Удаление записей об утерянных файлах
         for (const auto& existing : existingRecords) {
             bool found = false;
             for (const auto& updated : updatedRecords) {
@@ -380,7 +387,6 @@ void AudioSource::synchronizeFiles() {
 }
 
 std::string AudioSource::transcribe(double startSeconds, double durationSeconds) {
-    // Boundary checks & safety validations
     if (!std::isfinite(startSeconds) || !std::isfinite(durationSeconds)) {
         throw std::invalid_argument("Start seconds and duration seconds must be finite numbers.");
     }
@@ -391,11 +397,12 @@ std::string AudioSource::transcribe(double startSeconds, double durationSeconds)
         throw std::out_of_range("Duration seconds must be strictly positive.");
     }
 
-    int64_t startSample = static_cast<int64_t>(std::round(startSeconds * 16000.0));
-    int64_t requestedDurationSamples = static_cast<int64_t>(std::round(durationSeconds * 16000.0));
+    int64_t startSample =
+        static_cast<int64_t>(std::round(startSeconds * static_cast<double>(kRate)));
+    int64_t requestedDurationSamples =
+        static_cast<int64_t>(std::round(durationSeconds * static_cast<double>(kRate)));
     int64_t endSample = startSample + requestedDurationSamples;
 
-    // Check for integer overflow or out of bounds limits
     if (endSample < startSample || startSample >= totalDurationSamples_ ||
         endSample > totalDurationSamples_) {
         throw std::out_of_range("Requested time interval is out of the book bounds.");
@@ -403,9 +410,10 @@ std::string AudioSource::transcribe(double startSeconds, double durationSeconds)
 
     auto intersectingFiles = database_.findFilesIntersecting(bookId_, startSample, endSample);
 
-    // Pre-allocate total buffer size for zero reallocation overhead during batch loop
     std::vector<float> combinedSamples;
     combinedSamples.reserve(requestedDurationSamples);
+
+    std::filesystem::path cacheDir = directoryPath_ / kCacheDirName;
 
     for (const auto& file : intersectingFiles) {
         int64_t fragStart = std::max(startSample, file.startSample);
@@ -414,8 +422,13 @@ std::string AudioSource::transcribe(double startSeconds, double durationSeconds)
         int64_t localStartSample = fragStart - file.startSample;
         int64_t localDurationSamples = fragEnd - fragStart;
 
+        // Путь к соответствующему бинарному файлу кэша
+        std::filesystem::path origPath(file.path);
+        std::filesystem::path cacheFilePath = cacheDir / (origPath.filename().string() + ".bin");
+
+        // Быстрое чтение сегмента напрямую из бинарника без FFmpeg
         auto fileSamples =
-            extractAudioSegmentDirect(file.path, localStartSample, localDurationSamples);
+            loadBinaryCacheSegment(cacheFilePath, localStartSample, localDurationSamples);
         combinedSamples.insert(combinedSamples.end(), fileSamples.begin(), fileSamples.end());
     }
 
