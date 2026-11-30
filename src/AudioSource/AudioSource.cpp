@@ -2,41 +2,58 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <fstream>
+// #include <fstream>
 #include <stdexcept>
 #include <unordered_map>
 
 // Natural sorting functor for file names (e.g. 1.mp3, 2.mp3, 10.mp3)
 struct NaturalLess {
-    bool operator()(const std::filesystem::path& a, const std::filesystem::path& b) const {
-        return naturalCompare(a.filename().string(), b.filename().string());
+    bool operator()(const std::filesystem::path& lhs, const std::filesystem::path& rhs) const {
+        return compare(lhs.filename().string(), rhs.filename().string());
     }
 
-    bool naturalCompare(const std::string& str1, const std::string& str2) const {
-        size_t idx1 = 0, idx2 = 0;
-        while (idx1 < str1.size() && idx2 < str2.size()) {
-            if (std::isdigit(static_cast<unsigned char>(str1[idx1])) &&
-                std::isdigit(static_cast<unsigned char>(str2[idx2]))) {
-                unsigned long long num1 = 0, num2 = 0;
-                while (idx1 < str1.size() && std::isdigit(static_cast<unsigned char>(str1[idx1]))) {
-                    num1 = num1 * 10 + (str1[idx1] - '0');
-                    idx1++;
+  private:
+    static bool compare(const std::string& lhs, const std::string& rhs) {
+        std::size_t lhsIndex = 0;
+        std::size_t rhsIndex = 0;
+
+        while (lhsIndex < lhs.size() && rhsIndex < rhs.size()) {
+            const auto lhsChar = static_cast<unsigned char>(lhs[lhsIndex]);
+            const auto rhsChar = static_cast<unsigned char>(rhs[rhsIndex]);
+
+            const bool lhsIsDigit = std::isdigit(lhsChar) != 0;
+            const bool rhsIsDigit = std::isdigit(rhsChar) != 0;
+
+            if (lhsIsDigit && rhsIsDigit) {
+                const auto lhsNumber = parseNumber(lhs, lhsIndex);
+                const auto rhsNumber = parseNumber(rhs, rhsIndex);
+
+                if (lhsNumber != rhsNumber) {
+                    return lhsNumber < rhsNumber;
                 }
-                while (idx2 < str2.size() && std::isdigit(static_cast<unsigned char>(str2[idx2]))) {
-                    num2 = num2 * 10 + (str2[idx2] - '0');
-                    idx2++;
-                }
-                if (num1 != num2)
-                    return num1 < num2;
             } else {
-                if (str1[idx1] != str2[idx2]) {
-                    return str1[idx1] < str2[idx2];
+                if (lhsChar != rhsChar) {
+                    return lhsChar < rhsChar;
                 }
-                idx1++;
-                idx2++;
+
+                ++lhsIndex;
+                ++rhsIndex;
             }
         }
-        return str1.size() < str2.size();
+
+        return lhs.size() < rhs.size();
+    }
+
+    static unsigned long long parseNumber(const std::string& str, std::size_t& index) {
+        unsigned long long number = 0;
+        constexpr unsigned int DECIMAL_BASE = 10;
+
+        while (index < str.size() && std::isdigit(static_cast<unsigned char>(str[index])) != 0) {
+            number = (number * DECIMAL_BASE) + (str[index] - '0');
+            ++index;
+        }
+
+        return number;
     }
 };
 
