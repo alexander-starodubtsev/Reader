@@ -30,7 +30,10 @@ add_subdirectory(external/whisper.cpp)
 # Whisper model configuration
 # --------------------------------------------------
 
-set(WHISPER_MODEL "ggml-base.bin" CACHE STRING
+# set(WHISPER_MODEL "ggml-base.bin" CACHE STRING
+#     "Whisper model filename"
+# )
+set(WHISPER_MODEL "ggml-tiny.bin" CACHE STRING
     "Whisper model filename"
 )
 
