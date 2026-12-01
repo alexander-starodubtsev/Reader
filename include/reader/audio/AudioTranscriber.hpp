@@ -12,7 +12,6 @@ public:
     AudioTranscriber(const AudioTranscriber&) = delete;
     AudioTranscriber& operator=(const AudioTranscriber&) = delete;
 
-    std::string transcribeFile(const std::string& filePath);
     std::string transcribeSamples(const std::vector<float>& samples);
 
 private:

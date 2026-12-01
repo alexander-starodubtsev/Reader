@@ -12,21 +12,18 @@ class AudioTranscriber::Impl {
         struct whisper_context_params cparams = whisper_context_default_params();
 
         cparams.use_gpu = true;
+        cparams.flash_attn = true;
+        cparams.gpu_device = 0;
 
         ctx = whisper_init_from_file_with_params(modelPath.c_str(), cparams);
 
-        if (!ctx) {
-            // Fallback to legacy init if needed
-            ctx = whisper_init_from_file(modelPath.c_str());
-        }
-
-        if (!ctx) {
+        if (ctx == nullptr) {
             throw std::runtime_error("Failed to initialize Whisper model from: " + modelPath);
         }
     }
 
     ~Impl() {
-        if (ctx) {
+        if (ctx != nullptr) {
             whisper_free(ctx);
         }
     }
@@ -43,17 +40,38 @@ std::string AudioTranscriber::transcribeSamples(const std::vector<float>& sample
     }
 
     whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
-    params.print_realtime = false;
-    params.print_progress = false;
-    params.print_timestamps = false;
+    params.greedy.best_of = 1;
+    params.temperature = 0.0F;
+    params.temperature_inc = 0.0F;
 
     params.language = "ru";
     params.detect_language = false;
     params.translate = false;
 
-    params.n_threads = std::min(4, static_cast<int>(std::thread::hardware_concurrency()));
+    params.no_context = true;
+    params.no_timestamps = true;
 
-    if (whisper_full(pImpl->ctx, params, samples.data(), samples.size()) != 0) {
+    params.print_progress = false;
+    params.print_realtime = false;
+    params.print_timestamps = false;
+    params.print_special = false;
+
+    params.token_timestamps = false;
+    params.tdrz_enable = false;
+
+    // OLD PARAMS
+    // params.print_realtime = false;
+    // params.print_progress = false;
+    // params.print_timestamps = false;
+
+    // params.language = "ru";
+    // params.detect_language = false;
+    // params.translate = false;
+
+    int threads = static_cast<int>(std::thread::hardware_concurrency());
+    params.n_threads = std::min(4, (threads <= 0 ? 1 : threads));
+
+    if (whisper_full(pImpl->ctx, params, samples.data(), (int)samples.size()) != 0) {
         throw std::runtime_error("Failed to process audio samples through Whisper.");
     }
 
@@ -65,5 +83,3 @@ std::string AudioTranscriber::transcribeSamples(const std::vector<float>& sample
 
     return result;
 }
-
-std::string AudioTranscriber::transcribeFile(const std::string& filePath) { return ""; }
