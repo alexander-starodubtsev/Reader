@@ -4,14 +4,14 @@
 
 class AudioLibraryDatabase::Impl {
   public:
-    // sqlite::database управляет подключением через RAII
     std::unique_ptr<sqlite::database> db;
 
     explicit Impl(const std::string& dbPath) {
         try {
             db = std::make_unique<sqlite::database>(dbPath);
 
-            // Производительность и безопасность
+            // Настройки для безопасной параллельной работы (WAL + ожидание при блокировке)
+            *db << "PRAGMA busy_timeout = 5000;";
             *db << "PRAGMA foreign_keys = ON;";
             *db << "PRAGMA journal_mode = WAL;";
             *db << "PRAGMA synchronous = NORMAL;";
@@ -44,10 +44,25 @@ class AudioLibraryDatabase::Impl {
                "    end_sample INTEGER NOT NULL,"
                "    file_size INTEGER NOT NULL,"
                "    modified_at INTEGER NOT NULL,"
+               "    is_decoded INTEGER NOT NULL DEFAULT 0,"
                "    UNIQUE(book_id, file_order),"
                "    UNIQUE(book_id, path),"
                "    FOREIGN KEY(book_id) REFERENCES books(id)"
                "        ON DELETE CASCADE);";
+
+        // Мягкая миграция, если БД уже была создана со старой схемой без is_decoded
+        bool hasIsDecoded = false;
+        *db << "PRAGMA table_info(audio_files);" >>
+            [&](int /*cid*/, std::string name, std::string /*type*/, int /*notnull*/,
+                std::optional<std::string> /*dflt*/, int /*pk*/) {
+                if (name == "is_decoded") {
+                    hasIsDecoded = true;
+                }
+            };
+
+        if (!hasIsDecoded) {
+            *db << "ALTER TABLE audio_files ADD COLUMN is_decoded INTEGER NOT NULL DEFAULT 0;";
+        }
 
         *db << "CREATE INDEX IF NOT EXISTS idx_audio_files_timeline"
                "    ON audio_files("
@@ -62,7 +77,7 @@ AudioLibraryDatabase::~AudioLibraryDatabase() = default;
 
 void AudioLibraryDatabase::beginTransaction() {
     try {
-        *pImpl->db << "BEGIN TRANSACTION;";
+        *pImpl->db << "BEGIN IMMEDIATE TRANSACTION;";
     } catch (const sqlite::sqlite_exception& e) {
         throw std::runtime_error(std::string("Failed to begin transaction: ") + e.what());
     }
@@ -128,11 +143,11 @@ std::vector<AudioFileRecord> AudioLibraryDatabase::getFilesForBook(int64_t bookI
     std::vector<AudioFileRecord> files;
     try {
         *pImpl->db << "SELECT id, book_id, path, file_order, duration_samples, start_sample, "
-                      "end_sample, file_size, modified_at "
+                      "end_sample, file_size, modified_at, is_decoded "
                       "FROM audio_files WHERE book_id = ? ORDER BY file_order;"
                    << bookId >>
             [&](int64_t id, int64_t bId, std::string path, int64_t fileOrder, int64_t duration,
-                int64_t start, int64_t end, int64_t size, int64_t modified) {
+                int64_t start, int64_t end, int64_t size, int64_t modified, int isDecoded) {
                 files.push_back(AudioFileRecord{
                     id,
                     bId,
@@ -143,6 +158,7 @@ std::vector<AudioFileRecord> AudioLibraryDatabase::getFilesForBook(int64_t bookI
                     end,
                     size,
                     modified,
+                    isDecoded != 0,
                 });
             };
     } catch (const sqlite::sqlite_exception& e) {
@@ -151,13 +167,16 @@ std::vector<AudioFileRecord> AudioLibraryDatabase::getFilesForBook(int64_t bookI
     return files;
 }
 
-void AudioLibraryDatabase::insertFile(const AudioFileRecord& file) {
+int64_t AudioLibraryDatabase::insertFile(const AudioFileRecord& file) {
     try {
         *pImpl->db << "INSERT INTO audio_files(book_id, path, file_order, duration_samples, "
-                      "start_sample, end_sample, file_size, modified_at) "
-                      "VALUES(?, ?, ?, ?, ?, ?, ?, ?);"
+                      "start_sample, end_sample, file_size, modified_at, is_decoded) "
+                      "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?);"
                    << file.bookId << file.path << file.fileOrder << file.durationSamples
-                   << file.startSample << file.endSample << file.fileSize << file.modifiedAt;
+                   << file.startSample << file.endSample << file.fileSize << file.modifiedAt
+                   << (file.isDecoded ? 1 : 0);
+
+        return pImpl->db->last_insert_rowid();
     } catch (const sqlite::sqlite_exception& e) {
         throw std::runtime_error(std::string("Failed to insertFile: ") + e.what());
     }
@@ -167,9 +186,9 @@ void AudioLibraryDatabase::updateFile(const AudioFileRecord& file) {
     try {
         *pImpl->db
             << "UPDATE audio_files SET file_order = ?, duration_samples = ?, start_sample = ?, "
-               "end_sample = ?, file_size = ?, modified_at = ? WHERE id = ?;"
+               "end_sample = ?, file_size = ?, modified_at = ?, is_decoded = ? WHERE id = ?;"
             << file.fileOrder << file.durationSamples << file.startSample << file.endSample
-            << file.fileSize << file.modifiedAt << file.id;
+            << file.fileSize << file.modifiedAt << (file.isDecoded ? 1 : 0) << file.id;
     } catch (const sqlite::sqlite_exception& e) {
         throw std::runtime_error(std::string("Failed to updateFile: ") + e.what());
     }
@@ -189,13 +208,13 @@ std::vector<AudioFileRecord> AudioLibraryDatabase::findFilesIntersecting(int64_t
     std::vector<AudioFileRecord> files;
     try {
         *pImpl->db << "SELECT id, book_id, path, file_order, duration_samples, start_sample, "
-                      "end_sample, file_size, modified_at "
+                      "end_sample, file_size, modified_at, is_decoded "
                       "FROM audio_files WHERE book_id = ? AND end_sample > ? AND start_sample < ? "
                       "ORDER BY file_order;"
                    << bookId << startSample << endSample >>
             [&](int64_t id, int64_t bId, std::string path, int64_t fileOrder, int64_t duration,
-                int64_t start, int64_t end, int64_t size, int64_t modified) {
-                files.push_back({
+                int64_t start, int64_t end, int64_t size, int64_t modified, int isDecoded) {
+                files.push_back(AudioFileRecord{
                     id,
                     bId,
                     std::move(path),
@@ -205,7 +224,8 @@ std::vector<AudioFileRecord> AudioLibraryDatabase::findFilesIntersecting(int64_t
                     end,
                     size,
                     modified,
-                }); // или push_back
+                    isDecoded != 0,
+                });
             };
     } catch (const sqlite::sqlite_exception& e) {
         throw std::runtime_error(std::string("Failed to findFilesIntersecting: ") + e.what());
