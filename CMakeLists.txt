@@ -21,6 +21,20 @@ pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET
 )
 
 # --------------------------------------------------
+# sqlite_modern_cpp (header-only)
+# --------------------------------------------------
+
+include(FetchContent)
+
+FetchContent_Declare(
+    sqlite_modern_cpp
+    GIT_REPOSITORY https://github.com/SqliteModernCpp/sqlite_modern_cpp.git
+    GIT_TAG        v3.2
+)
+
+FetchContent_MakeAvailable(sqlite_modern_cpp)
+
+# --------------------------------------------------
 # Whisper.cpp
 # --------------------------------------------------
 
@@ -30,9 +44,6 @@ add_subdirectory(external/whisper.cpp)
 # Whisper model configuration
 # --------------------------------------------------
 
-# set(WHISPER_MODEL "ggml-base.bin" CACHE STRING
-#     "Whisper model filename"
-# )
 set(WHISPER_MODEL "ggml-tiny.bin" CACHE STRING
     "Whisper model filename"
 )
@@ -62,6 +73,7 @@ add_executable(AudioBookTranscriber
 
 target_include_directories(AudioBookTranscriber PRIVATE
     include
+    "${sqlite_modern_cpp_SOURCE_DIR}/hdr"
 )
 
 target_link_libraries(AudioBookTranscriber PRIVATE
