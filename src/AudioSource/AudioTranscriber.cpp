@@ -59,15 +59,6 @@ std::string AudioTranscriber::transcribeSamples(const std::vector<float>& sample
     params.token_timestamps = false;
     params.tdrz_enable = false;
 
-    // OLD PARAMS
-    // params.print_realtime = false;
-    // params.print_progress = false;
-    // params.print_timestamps = false;
-
-    // params.language = "ru";
-    // params.detect_language = false;
-    // params.translate = false;
-
     int threads = static_cast<int>(std::thread::hardware_concurrency());
     params.n_threads = std::min(4, (threads <= 0 ? 1 : threads));
 
