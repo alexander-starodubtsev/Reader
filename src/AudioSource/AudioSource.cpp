@@ -30,16 +30,21 @@ struct FFmpegDecoderContext {
     AVFrame* frame = nullptr;
 
     ~FFmpegDecoderContext() {
-        if (swr)
+        if (swr != nullptr) {
             swr_free(&swr);
-        if (dec)
+        }
+        if (dec != nullptr) {
             avcodec_free_context(&dec);
-        if (fmt)
+        }
+        if (fmt != nullptr) {
             avformat_close_input(&fmt);
-        if (pkt)
+        }
+        if (pkt != nullptr) {
             av_packet_free(&pkt);
-        if (frame)
+        }
+        if (frame != nullptr) {
             av_frame_free(&frame);
+        }
     }
 
     FFmpegDecoderContext(const FFmpegDecoderContext&) = delete;
