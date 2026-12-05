@@ -619,6 +619,21 @@ void AudioDecoder::prepare() {
                                     ec);
         }
 
+        // 5a. Нейтрализуем file_order у существующих записей, чтобы
+        //     избежать UNIQUE(book_id, file_order) при переупорядочивании
+        //     (например, вставка файла в середину книги). Используем
+        //     уникальные отрицательные значения, ключ — record.id.
+        //     Оригинальные значения file_order сохранены в existingByPath
+        //     (map загружена ДО нейтрализации), поэтому isCachedFileValid()
+        //     продолжает работать корректно.
+        for (const auto& record : existingRecords) {
+            if (currentPaths.count(record.path) == 0)
+                continue; // запись уже удалена выше
+            AudioFileRecord neutral = record;
+            neutral.fileOrder = -(record.id + 1); // уникально: id >= 1
+            database_.updateFile(neutral);
+        }
+
         // 6. Синхронизация: собираем files_, обновляем записи в БД.
         //
         //    Кэш обязан образовывать непрерывный префикс: startSample
