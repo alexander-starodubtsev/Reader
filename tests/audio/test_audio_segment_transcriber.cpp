@@ -163,11 +163,11 @@ TEST_F(SegmentTranscriberTest, SuccessSingleFile) {
 }
 
 TEST_F(SegmentTranscriberTest, SuccessCrossingFileBoundary) {
-    addFile("a.wav", 0, silence(10000));
-    addFile("b.wav", 10000, silence(10000));
+    addFile("a.wav", 0, silence(10000));     // [0, 10000)
+    addFile("b.wav", 10000, silence(10000)); // [10000, 20000)
     setBookTotal(20000);
     AudioSegmentTranscriber st(bookPath_, *shared_, *db_);
-    auto r = st.transcribe(0.5, 1.0);
+    auto r = st.transcribe(0.5, 0.5); // [8000, 16000) — внутри
     EXPECT_EQ(r.status, TranscribeStatus::Success);
     EXPECT_TRUE(r.bookFullyDecoded);
 }
