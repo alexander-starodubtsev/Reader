@@ -205,6 +205,9 @@ void AudioLibraryDatabase::deleteFile(int64_t fileId) {
 std::vector<AudioFileRecord> AudioLibraryDatabase::findFilesIntersecting(int64_t bookId,
                                                                          int64_t startSample,
                                                                          int64_t endSample) {
+    if (startSample >= endSample) {
+        return {};
+    }
     std::vector<AudioFileRecord> files;
     try {
         *pImpl->db << "SELECT id, book_id, path, file_order, duration_samples, start_sample, "
