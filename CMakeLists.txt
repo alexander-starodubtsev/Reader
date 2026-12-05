@@ -21,7 +21,7 @@ pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET
 )
 
 # --------------------------------------------------
-# sqlite_modern_cpp (header-only)
+# sqlite_modern_cpp
 # --------------------------------------------------
 
 include(FetchContent)
@@ -44,21 +44,23 @@ add_subdirectory(external/whisper.cpp)
 # Whisper model configuration
 # --------------------------------------------------
 
-set(WHISPER_MODEL "ggml-tiny.bin" CACHE STRING
-    "Whisper model filename"
-)
+set(WHISPER_MODEL "ggml-tiny.bin" CACHE STRING "Whisper model filename")
 
 set(WHISPER_MODEL_PATH
     "${CMAKE_SOURCE_DIR}/external/whisper.cpp/models/${WHISPER_MODEL}"
 )
 
 if(NOT EXISTS "${WHISPER_MODEL_PATH}")
-    message(FATAL_ERROR
-        "Whisper model not found: ${WHISPER_MODEL_PATH}"
-    )
+    message(FATAL_ERROR "Whisper model not found: ${WHISPER_MODEL_PATH}")
 endif()
 
 message(STATUS "Whisper model: ${WHISPER_MODEL_PATH}")
+
+# --------------------------------------------------
+# reader_audio — статическая библиотека с ядром
+# --------------------------------------------------
+
+add_subdirectory(src/AudioSource)
 
 # --------------------------------------------------
 # Application
@@ -66,42 +68,17 @@ message(STATUS "Whisper model: ${WHISPER_MODEL_PATH}")
 
 add_executable(AudioBookTranscriber
     src/main.cpp
-    src/AudioSource/AudioLibraryDatabase.cpp
-    src/AudioSource/AudioSegmentTranscriber.cpp
-    src/AudioSource/AudioDecoder.cpp
-    # src/AudioSource/AudioSource.cpp
-    src/AudioSource/AudioTranscriber.cpp
 )
 
-target_include_directories(AudioBookTranscriber PRIVATE
-    include
-    "${sqlite_modern_cpp_SOURCE_DIR}/hdr"
-)
-
-target_link_libraries(AudioBookTranscriber PRIVATE
-    SQLite::SQLite3
-    whisper
-    PkgConfig::FFMPEG
-)
+target_link_libraries(AudioBookTranscriber PRIVATE reader_audio)
 
 # --------------------------------------------------
-# Compile definitions
+# Testing
 # --------------------------------------------------
 
-target_compile_definitions(AudioBookTranscriber PRIVATE
-    WHISPER_MODEL_PATH="${WHISPER_MODEL_PATH}"
-)
+include(CTest)
 
-# --------------------------------------------------
-# Compiler optimizations
-# --------------------------------------------------
-
-if(MSVC)
-    target_compile_options(AudioBookTranscriber PRIVATE
-        /O2 /Oi /Gy
-    )
-else()
-    target_compile_options(AudioBookTranscriber PRIVATE
-        -O3 -march=native
-    )
+if(BUILD_TESTING)
+    enable_testing()
+    add_subdirectory(tests)
 endif()
