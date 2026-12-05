@@ -1,0 +1,19 @@
+PROJECT_NAME           = "My Application"
+PROJECT_BRIEF          = "Command-line application"
+
+OUTPUT_DIRECTORY       = docs
+
+INPUT                  = include src
+
+RECURSIVE              = YES
+
+FILE_PATTERNS          = *.h *.hpp *.cpp
+
+EXTRACT_ALL            = YES
+
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+
+QUIET                  = YES
+
+WARNINGS               = YES

@@ -17,18 +17,16 @@ int main() {
 
         std::cout << "[Main] Инициализация компонентов...\n";
 
-        AudioLibraryDatabase decoderDb(dbPath);
-        AudioLibraryDatabase transcriberDb(dbPath);
+        AudioLibraryDatabase database(dbPath);
+
+        AudioDecoder decoder(bookDirectory, database);
 
         AudioTranscriber transcriber(modelPath);
-
-        AudioDecoder decoder(bookDirectory, decoderDb);
-        AudioSegmentTranscriber segmentTranscriber(bookDirectory, transcriber, transcriberDb);
-
-        std::cout << "[Main] Книга подготовлена. Всего файлов в очереди: " << decoder.totalFiles()
-                  << "\n";
+        AudioSegmentTranscriber segmentTranscriber(bookDirectory, transcriber, database);
 
         decoder.prepare();
+        std::cout << "[Main] Книга подготовлена. Всего файлов в очереди: " << decoder.totalFiles()
+                  << "\n";
         while (bool decodedSomething = decoder.decodeNext()) {
         }
 
