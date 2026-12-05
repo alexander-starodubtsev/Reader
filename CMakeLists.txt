@@ -67,7 +67,9 @@ message(STATUS "Whisper model: ${WHISPER_MODEL_PATH}")
 add_executable(AudioBookTranscriber
     src/main.cpp
     src/AudioSource/AudioLibraryDatabase.cpp
-    src/AudioSource/AudioSource.cpp
+    src/AudioSource/AudioSegmentTranscriber.cpp
+    src/AudioSource/AudioDecoder.cpp
+    # src/AudioSource/AudioSource.cpp
     src/AudioSource/AudioTranscriber.cpp
 )
 

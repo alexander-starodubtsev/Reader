@@ -14,15 +14,8 @@ class AudioDecoder {
     AudioDecoder(const AudioDecoder&) = delete;
     AudioDecoder& operator=(const AudioDecoder&) = delete;
 
-    // Сканирует каталог, сортирует файлы естественным порядком, сверяет с БД
-    // и определяет, с какого файла нужно продолжить декодирование.
     void prepare();
-
-    // Декодирует следующий по порядку файл и атомарно фиксирует результат в кэше и БД.
-    // Возвращает true, если файл был декодирован, и false, если все файлы уже готовы.
     bool decodeNext();
-
-    // Удобный метод для полного декодирования всех оставшихся файлов.
     void decodeAll();
 
     int64_t bookId() const noexcept { return bookId_; }

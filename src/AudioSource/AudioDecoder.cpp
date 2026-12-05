@@ -286,8 +286,8 @@ void AudioDecoder::prepare() {
 
         auto bookOpt = database_.findBook(absBookPath);
         if (!bookOpt) {
-            bookId_ = database_.insertBook(absBookPath, 0, static_cast<int64_t>(foundFiles.size()),
-                                           now);
+            bookId_ =
+                database_.insertBook(absBookPath, 0, static_cast<int64_t>(foundFiles.size()), now);
         } else {
             bookId_ = bookOpt->id;
         }
