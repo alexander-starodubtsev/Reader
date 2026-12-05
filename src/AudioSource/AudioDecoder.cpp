@@ -402,11 +402,13 @@ std::unordered_set<std::string> collectFfmpegExtensions() {
 
     void* iterator = nullptr;
     const AVInputFormat* inputFormat = nullptr;
+    int totalDemuxers = 0;
+    int withExtensions = 0;
     while ((inputFormat = av_demuxer_iterate(&iterator)) != nullptr) {
+        ++totalDemuxers;
         if (inputFormat->extensions == nullptr)
             continue;
-        if ((inputFormat->flags & AVFMT_NOFILE) != 0)
-            continue;
+        ++withExtensions;
 
         const std::string_view list(inputFormat->extensions);
         std::size_t start = 0;
@@ -423,6 +425,15 @@ std::unordered_set<std::string> collectFfmpegExtensions() {
         }
     }
 
+    for (const char* ext :
+         {"wav", "mp3", "flac", "ogg", "m4a", "aac", "opus", "wma", "aiff", "mp4"}) {
+        extensions.insert(std::string(".") + ext);
+    }
+
+    std::fprintf(stderr,
+                 "[AudioDecoder] FFmpeg: %d demuxers, %d with extensions, "
+                 "%zu extensions collected\n",
+                 totalDemuxers, withExtensions, extensions.size());
     return extensions;
 }
 
