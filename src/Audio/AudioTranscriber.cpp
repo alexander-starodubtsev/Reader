@@ -1,4 +1,4 @@
-#include "reader/audio/AudioTranscriber.hpp"
+#include "reader/Audio/AudioTranscriber.hpp"
 #include "whisper.h"
 #include <stdexcept>
 #include <thread>

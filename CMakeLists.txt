@@ -1,84 +1,89 @@
-cmake_minimum_required(VERSION 3.15)
+cmake_minimum_required(VERSION 3.20)
 
-project(AudioBookTranscriber LANGUAGES CXX)
+project(Reader
+    VERSION 1.0.0
+    DESCRIPTION "Audio Reader"
+    LANGUAGES CXX
+)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# C++ standard
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# --------------------------------------------------
-# Dependencies
-# --------------------------------------------------
+# Options
+option(READER_BUILD_TESTS "Build tests" OFF)
 
-find_package(SQLite3 REQUIRED)
+include(FetchContent)
+
+# ============================================
+# FFmpeg
+# ============================================
+
 find_package(PkgConfig REQUIRED)
 
 pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET
     libavformat
     libavcodec
-    libswresample
     libavutil
+    libswresample
+    libswscale
 )
 
-# --------------------------------------------------
-# sqlite_modern_cpp
-# --------------------------------------------------
+# ============================================
+# spdlog
+# ============================================
 
-include(FetchContent)
+FetchContent_Declare(
+    spdlog
+    GIT_REPOSITORY https://github.com/gabime/spdlog.git
+    GIT_TAG v1.15.3
+)
+
+FetchContent_MakeAvailable(spdlog)
+
+# ============================================
+# SQLite3
+# ============================================
+
+find_package(SQLite3 REQUIRED)
+
+# ============================================
+# sqlite_modern_cpp
+# ============================================
 
 FetchContent_Declare(
     sqlite_modern_cpp
     GIT_REPOSITORY https://github.com/SqliteModernCpp/sqlite_modern_cpp.git
-    GIT_TAG        v3.2
+    GIT_TAG master
+    GIT_SHALLOW TRUE
 )
 
 FetchContent_MakeAvailable(sqlite_modern_cpp)
 
-# --------------------------------------------------
-# Whisper.cpp
-# --------------------------------------------------
+# ============================================
+# whisper.cpp
+# ============================================
+
+set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 
 add_subdirectory(external/whisper.cpp)
 
-# --------------------------------------------------
-# Whisper model configuration
-# --------------------------------------------------
+# ============================================
+# Project
+# ============================================
 
-set(WHISPER_MODEL "ggml-tiny.bin" CACHE STRING "Whisper model filename")
+add_subdirectory(src)
 
-set(WHISPER_MODEL_PATH
-    "${CMAKE_SOURCE_DIR}/external/whisper.cpp/models/${WHISPER_MODEL}"
-)
+# ============================================
+# Tests
+# ============================================
 
-if(NOT EXISTS "${WHISPER_MODEL_PATH}")
-    message(FATAL_ERROR "Whisper model not found: ${WHISPER_MODEL_PATH}")
-endif()
-
-message(STATUS "Whisper model: ${WHISPER_MODEL_PATH}")
-
-# --------------------------------------------------
-# reader_audio — статическая библиотека с ядром
-# --------------------------------------------------
-
-add_subdirectory(src/AudioSource)
-
-# --------------------------------------------------
-# Application
-# --------------------------------------------------
-
-add_executable(AudioBookTranscriber
-    src/main.cpp
-)
-
-target_link_libraries(AudioBookTranscriber PRIVATE reader_audio)
-
-# --------------------------------------------------
-# Testing
-# --------------------------------------------------
-
-include(CTest)
-
-if(BUILD_TESTING)
+if(READER_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()
