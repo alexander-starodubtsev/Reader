@@ -23,16 +23,16 @@
 // Потокобезопасность: внутри std::mutex на каждый публичный метод;
 // несколько Decoder'ов могут одновременно обращаться к одному экземпляру.
 class AudioFilesBase {
-public:
+  public:
     // Ключи для savePosition/loadPosition, чтобы не путать прогресс
     // прослушивания и прогресс транскрипции.
-    static constexpr const char* kKeyListen     = "listen";
+    static constexpr const char* kKeyListen = "listen";
     static constexpr const char* kKeyTranscribe = "transcribe";
 
     explicit AudioFilesBase(std::string bookDir);
     ~AudioFilesBase();
 
-    AudioFilesBase(const AudioFilesBase&)            = delete;
+    AudioFilesBase(const AudioFilesBase&) = delete;
     AudioFilesBase& operator=(const AudioFilesBase&) = delete;
     AudioFilesBase(AudioFilesBase&&) noexcept;
     AudioFilesBase& operator=(AudioFilesBase&&) noexcept;
@@ -50,8 +50,8 @@ public:
     bool isStale() const;
 
     // ---- Чтение метаданных ----
-    int  fileCount() const;
-    FileInfo getFile(int index) const;              // index — порядковый номер в книге
+    int fileCount() const;
+    FileInfo getFile(int index) const; // index — порядковый номер в книге
     std::vector<FileInfo> allFiles() const;
 
     // Суммарная длительность всех файлов книги, в секундах.
@@ -69,19 +69,18 @@ public:
 
     // ---- Сохранение прогресса ----
     // key — см. kKeyListen / kKeyTranscribe.
-    void   savePosition(const std::string& key, double seconds);
-    double loadPosition(const std::string& key) const;   // 0.0, если записи нет
+    void savePosition(const std::string& key, double seconds);
+    double loadPosition(const std::string& key) const; // 0.0, если записи нет
 
     // ---- Метаданные книги (title/author/cover и т.п.) ----
-    std::string bookMeta(const std::string& key) const;            // "" если нет
-    void        setBookMeta(const std::string& key,
-                            const std::string& value);
+    std::string bookMeta(const std::string& key) const; // "" если нет
+    void setBookMeta(const std::string& key, const std::string& value);
 
     // ---- Служебное ----
-    const std::string& bookDir()  const;   // абсолютный путь к папке книги
-    const std::string& cacheDir() const;   // <bookDir>/.book_cache
+    const std::string& bookDir() const;  // абсолютный путь к папке книги
+    const std::string& cacheDir() const; // <bookDir>/.book_cache
 
-private:
+  private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

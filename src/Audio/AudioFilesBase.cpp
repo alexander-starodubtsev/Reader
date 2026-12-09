@@ -379,11 +379,11 @@ bool AudioFilesBase::Impl::refreshLocked() {
         {
             Stmt ins =
                 prepareStmt(db, "INSERT INTO files(rel_path, idx, duration, sample_rate, channels,"
-                            " codec, bitrate, size, mtime, title)"
-                            " VALUES(?, 0, ?, ?, ?, ?, ?, ?, ?, ?);");
+                                " codec, bitrate, size, mtime, title)"
+                                " VALUES(?, 0, ?, ?, ?, ?, ?, ?, ?, ?);");
             Stmt upd =
                 prepareStmt(db, "UPDATE files SET duration=?, sample_rate=?, channels=?, codec=?,"
-                            " bitrate=?, size=?, mtime=?, title=? WHERE rel_path=?;");
+                                " bitrate=?, size=?, mtime=?, title=? WHERE rel_path=?;");
 
             for (auto& kv : disk) {
                 const std::string& rel = kv.first;
@@ -593,8 +593,8 @@ FileInfo AudioFilesBase::getFile(int index) const {
     std::lock_guard lk(impl_->mtx);
     sqlite3* db = dbOrThrow(impl_->db);
     Stmt st = prepareStmt(db, "SELECT id, rel_path, idx, duration, sample_rate, channels,"
-                          " codec, bitrate, size, mtime, title"
-                          " FROM files WHERE idx = ?;");
+                              " codec, bitrate, size, mtime, title"
+                              " FROM files WHERE idx = ?;");
     sqlite3_bind_int(st.s, 1, index);
     if (sqlite3_step(st.s) != SQLITE_ROW) {
         throw std::runtime_error("AudioFilesBase: file index " + std::to_string(index) +
@@ -619,8 +619,8 @@ std::vector<FileInfo> AudioFilesBase::allFiles() const {
     std::lock_guard lk(impl_->mtx);
     sqlite3* db = dbOrThrow(impl_->db);
     Stmt st = prepareStmt(db, "SELECT id, rel_path, idx, duration, sample_rate, channels,"
-                          " codec, bitrate, size, mtime, title"
-                          " FROM files ORDER BY idx;");
+                              " codec, bitrate, size, mtime, title"
+                              " FROM files ORDER BY idx;");
     std::vector<FileInfo> out;
     while (sqlite3_step(st.s) == SQLITE_ROW) {
         FileInfo fi;

@@ -2,7 +2,13 @@
 # Project: Reader
 # ==========================================
 
-# Default command
+set shell := ["bash", "-cu"]
+
+# ==========================================
+# Default
+# ==========================================
+
+# Show all available commands
 default:
     @just --list
 
@@ -24,19 +30,19 @@ configure-release:
 
 # Build Debug version
 build: configure
-    cmake --build --preset debug
+    cmake --build --preset debug --parallel
 
 # Build Release version
 build-release: configure-release
-    cmake --build --preset release
+    cmake --build --preset release --parallel
 
 # Rebuild Debug from scratch
-rebuild:
-    cmake --build --preset debug --clean-first
+rebuild: configure
+    cmake --build --preset debug --clean-first --parallel
 
 # Rebuild Release from scratch
-rebuild-release:
-    cmake --build --preset release --clean-first
+rebuild-release: configure-release
+    cmake --build --preset release --clean-first --parallel
 
 # ==========================================
 # Run
@@ -44,7 +50,11 @@ rebuild-release:
 
 # Build and run Debug version
 run: build
-    cmake --build --preset debug --target run
+    ./build/debug/src/Reader
+
+# Build and run Release version
+run-release: build-release
+    ./build/release/src/Reader
 
 # ==========================================
 # Tests
@@ -62,13 +72,13 @@ test-release: build-release
 # Code formatting
 # ==========================================
 
-# Format all source files
-format: configure
-    cmake --build --preset debug --target format
+# Format all C++ source files
+format:
+    find src include tests -type f \( -name '*.cpp' -o -name '*.hpp' -o -name '*.h' -o -name '*.cc' -o -name '*.cxx' \) -print0 2>/dev/null | xargs -0 clang-format -i
 
-# Check source formatting
-check-format: configure
-    cmake --build --preset debug --target check-format
+# Check C++ formatting
+check-format:
+    find src include tests -type f \( -name '*.cpp' -o -name '*.hpp' -o -name '*.h' -o -name '*.cc' -o -name '*.cxx' \) -print0 2>/dev/null | xargs -0 clang-format --dry-run --Werror
 
 # ==========================================
 # Static analysis
@@ -76,7 +86,7 @@ check-format: configure
 
 # Run clang-tidy
 lint: build
-    cmake --build --preset debug --target lint
+    find src include tests -type f \( -name '*.cpp' -o -name '*.cc' -o -name '*.cxx' \) -print0 2>/dev/null | xargs -0 clang-tidy -p build/debug
 
 # ==========================================
 # Quality checks
@@ -100,14 +110,17 @@ install: build-release
 # Cleanup
 # ==========================================
 
-# Clean Debug and Release build artifacts
+# Remove all build artifacts
 clean:
-    cmake --build --preset debug --target clean
-    cmake --build --preset release --target clean
-
-# Remove entire build directory
-clean-all:
     cmake -E rm -rf build
+
+# Remove Debug build
+clean-debug:
+    cmake -E rm -rf build/debug
+
+# Remove Release build
+clean-release:
+    cmake -E rm -rf build/release
 
 # ==========================================
 # Help
@@ -117,9 +130,16 @@ clean-all:
 list:
     @just --list
 
-# Show detailed command information
-help:
+# Show recipe names
+summary:
     @just --summary
+
+# ==========================================
+# Main
+# ==========================================
+
+# Build and run the project
+all: run
 
 # ==========================================
 # Aliases
@@ -133,10 +153,3 @@ alias f := format
 alias cf := check-format
 alias c := clean
 alias rb := rebuild
-
-# ==========================================
-# Main
-# ==========================================
-
-# Build and run the project
-all: run

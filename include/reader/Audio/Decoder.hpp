@@ -31,13 +31,13 @@ class AudioFilesBase;
 // Все операции, которые могут упасть (I/O, FFmpeg, повреждённый файл),
 // бросают std::runtime_error с контекстом (путь, операция, код FFmpeg).
 class Decoder {
-public:
+  public:
     // bd должен быть уже подготовлен (prepare() вызван).
     // Ссылка на bd должна жить дольше Decoder.
     Decoder(AudioFilesBase& bd, AudioTarget target = AudioTarget::whisper());
     ~Decoder();
 
-    Decoder(const Decoder&)            = delete;
+    Decoder(const Decoder&) = delete;
     Decoder& operator=(const Decoder&) = delete;
     Decoder(Decoder&&) noexcept;
     Decoder& operator=(Decoder&&) noexcept;
@@ -53,19 +53,19 @@ public:
     // Возвращаемых сэмплов нет — можно не декодировать «путь» до цели.
 
     void jump_forward(double seconds, bool exact = true);
-    void jump_back   (double seconds, bool exact = true);
-    void seekTo      (double absSeconds, bool exact = true);
-    void reset();    // в самое начало
+    void jump_back(double seconds, bool exact = true);
+    void seekTo(double absSeconds, bool exact = true);
+    void reset(); // в самое начало
 
     // ---- Состояние ----
-    bool   finished()    const;   // позиция >= totalTime()
-    double getPosition() const;   // абсолютная, секунды от начала книги
-    double totalTime()   const;   // == bd.totalSeconds(), кэшируется
+    bool finished() const;      // позиция >= totalTime()
+    double getPosition() const; // абсолютная, секунды от начала книги
+    double totalTime() const;   // == bd.totalSeconds(), кэшируется
 
     // Текущий файл и смещение в нём, секунды.
     std::pair<int, double> currentFilePos() const;
 
-private:
+  private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

@@ -1,8 +1,8 @@
 #pragma once
 
-#include <vector>
-#include <string>
 #include <memory>
+#include <string>
+#include <vector>
 
 /**
  * @brief Provides audio transcription using the Whisper speech recognition engine.
@@ -14,7 +14,7 @@
  * implementation details from the public interface.
  */
 class AudioTranscriber {
-public:
+  public:
     /**
      * @brief Initializes the transcription engine.
      *
@@ -59,7 +59,7 @@ public:
      */
     std::string transcribeSamples(const std::vector<float>& samples);
 
-private:
+  private:
     /// Forward declaration of the private implementation.
     class Impl;
 
