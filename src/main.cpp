@@ -1,3 +1,4 @@
+#include "reader/Timer.hpp"
 #include <reader/Audio/AudioFilesBase.hpp>
 #include <reader/Audio/AudioTarget.hpp>
 #include <reader/Audio/AudioTranscriber.hpp>
@@ -27,7 +28,7 @@ void printProgress(double pos, double total) {
 } // namespace
 
 int main() {
-    const std::string bookDir{"books/wav-book"};
+    const std::string bookDir{"books/my-book"};
     const std::string modelPath{"external/whisper.cpp/models/ggml-tiny.bin"};
 
     try {
@@ -60,65 +61,27 @@ int main() {
             transcribeDec.seekTo(resumePos);
         }
 
-        std::ofstream transcript("transcript.txt", std::ios::app);
-        if (!transcript) {
-            std::cerr << "Cannot open transcript.txt\n";
-            return EXIT_FAILURE;
-        }
-
+        ScopedTimer timer;
         int chunkIdx = 0;
-        while (!transcribeDec.finished()) {
+        while (!transcribeDec.finished() && chunkIdx < 3) {
             auto samples = transcribeDec.decodeNext(kWhisperChunk);
-            if (samples.empty())
+            if (samples.empty()) {
                 break; // конец книги
-
-            std::string text = transcriber.transcribeSamples(samples);
-            if (!text.empty()) {
-                transcript << text;
-                if (text.back() != '\n')
-                    transcript << '\n';
-                transcript.flush();
             }
+
+            std::cout << transcriber.transcribeSamples(samples);
 
             ++chunkIdx;
-            if (chunkIdx % kSaveEveryNChunks == 0) {
-                double pos = transcribeDec.getPosition();
-                bd.savePosition(AudioFilesBase::kKeyTranscribe, pos);
-                printProgress(pos, bd.totalSeconds());
-            }
+
+            std::cout << "\n";
+            timer("30 sec transcribed");
+            std::cout << "\n\n";
+            std::cout.flush();
         }
-        bd.savePosition(AudioFilesBase::kKeyTranscribe, transcribeDec.getPosition());
-        std::cout << "Transcription complete: " << transcribeDec.getPosition()
-                  << " s -> transcript.txt\n";
-
-        // ============================================================
-        //  2) «ПРОСЛУШИВАНИЕ» — только декодирование, без аудио-выхода.
-        //     Это паттерн из твоего изначального примера: 5 с слушаем,
-        //     55 с пропускаем. Показывает текущий API плеерного Decoder'а.
-        // ============================================================
-        std::cout << "\n=== Playback-style sweep ===\n";
-
-        Decoder playDec(bd, AudioTarget::playback());
-        double listenPos = bd.loadPosition(AudioFilesBase::kKeyListen);
-        if (listenPos > 0.0) {
-            playDec.seekTo(listenPos);
-            std::cout << "Resuming listen at " << listenPos << " s\n";
-        }
-
-        while (!playDec.finished()) {
-            auto samples = playDec.decodeNext(5.0);
-            if (samples.empty())
-                break;
-
-            auto [fileIdx, offset] = playDec.currentFilePos();
-            std::cout << "  decoded " << samples.size() / 2 << " samples" << "  (file " << fileIdx
-                      << ", offset " << std::fixed << std::setprecision(1) << offset << " s)\n";
-
-            playDec.jump_forward(55.0);
-        }
-
-        bd.savePosition(AudioFilesBase::kKeyListen, playDec.getPosition());
-        std::cout << "Sweep done. Listen position saved: " << playDec.getPosition() << " s\n";
+        const double pos = transcribeDec.getPosition();
+        bd.savePosition(AudioFilesBase::kKeyTranscribe, pos);
+        std::cout << "Transcription complete " << pos << "\n";
+        printProgress(pos, bd.totalSeconds());
     } catch (const std::exception& e) {
         std::cerr << "FATAL: " << e.what() << "\n";
         return EXIT_FAILURE;
