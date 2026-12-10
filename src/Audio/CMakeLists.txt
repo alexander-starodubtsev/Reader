@@ -14,6 +14,8 @@ target_link_libraries(reader_audio
         PkgConfig::FFMPEG
         SQLite3::SQLite3
         whisper
+        spdlog::spdlog
+
 )
 
 target_include_directories(reader_audio PRIVATE

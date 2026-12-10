@@ -10,6 +10,8 @@ extern "C" {
 
 #include <sqlite_modern_cpp.h>
 
+#include "reader/Logging/logging.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -109,14 +111,25 @@ struct ProbeInfo {
 };
 
 ProbeInfo probeAudio(const std::string& absPath) {
+    auto logger = Logging::Get();
+
+    logger->debug("Probing audio file: path='{}'", absPath);
+
     FormatCtx fc;
     int rc = avformat_open_input(&fc.ctx, absPath.c_str(), nullptr, nullptr);
     if (rc < 0) {
+        logger->error("FFmpeg failed to open audio file: path='{}', error='{}'", absPath,
+                      avErr(rc));
+
         throw std::runtime_error("AudioFilesBase: avformat_open_input('" + absPath +
                                  "') failed: " + avErr(rc));
     }
+
     rc = avformat_find_stream_info(fc.ctx, nullptr);
     if (rc < 0) {
+        logger->error("FFmpeg failed to read stream information: path='{}', error='{}'", absPath,
+                      avErr(rc));
+
         throw std::runtime_error("AudioFilesBase: avformat_find_stream_info('" + absPath +
                                  "') failed: " + avErr(rc));
     }
@@ -136,6 +149,8 @@ ProbeInfo probeAudio(const std::string& absPath) {
         }
     }
     if (audioIdx < 0) {
+        logger->error("No audio stream found in file: path='{}'", absPath);
+
         throw std::runtime_error("AudioFilesBase: no audio stream in '" + absPath + "'");
     }
 
@@ -170,6 +185,10 @@ ProbeInfo probeAudio(const std::string& absPath) {
     if (!track.empty())
         info.trackNumber = std::atoi(track.c_str());
 
+    logger->debug("Audio probe completed: path='{}', codec='{}', "
+                  "duration={:.2f}s, sample_rate={}, channels={}, bitrate={}",
+                  absPath, info.codec, info.duration, info.sampleRate, info.channels, info.bitrate);
+
     return info;
 }
 
@@ -198,6 +217,9 @@ struct DiskEntry {
 };
 
 std::map<std::string, DiskEntry> scanDisk(const std::string& bookDir) {
+    auto logger = Logging::Get();
+    logger->debug("Scanning audio directory: '{}'", bookDir);
+
     std::map<std::string, DiskEntry> result;
     std::error_code ec;
     fs::path root(bookDir);
@@ -209,14 +231,15 @@ std::map<std::string, DiskEntry> scanDisk(const std::string& bookDir) {
             ec.clear();
             continue;
         }
-        if (!it->is_regular_file(ec) || ec) {
-            ec.clear();
-            continue;
-        }
 
         if (it->path().filename() == ".book_cache") {
             if (it->is_directory(ec))
                 it.disable_recursion_pending();
+            ec.clear();
+            continue;
+        }
+
+        if (!it->is_regular_file(ec) || ec) {
             ec.clear();
             continue;
         }
@@ -244,6 +267,9 @@ std::map<std::string, DiskEntry> scanDisk(const std::string& bookDir) {
 
         result[rel] = {sz, toUnixSeconds(ftime)};
     }
+
+    logger->info("Audio directory scan completed: directory='{}', files_found={}", bookDir,
+                 result.size());
     return result;
 }
 
@@ -289,36 +315,64 @@ struct AudioFilesBase::Impl {
 };
 
 bool AudioFilesBase::Impl::refreshLocked() {
+    auto logger = Logging::Get();
+    auto startTime = std::chrono::steady_clock::now();
+
+    logger->info("Audio database refresh started: directory='{}'", bookDir);
+
     auto disk = scanDisk(bookDir);
 
     // Что уже лежит в БД
-    std::map<std::string, std::pair<int64_t, int64_t>> dbMap; // rel -> (size, mtime)
+    std::map<std::string, std::pair<int64_t, int64_t>> dbMap;
+
     *db << "SELECT rel_path, size, mtime FROM files;" >>
         [&](std::string rel, int64_t size, int64_t mtime) {
             dbMap[std::move(rel)] = {size, mtime};
         };
 
+    logger->debug("Synchronization state: disk_files={}, db_files={}", disk.size(), dbMap.size());
+
     bool changed = false;
 
-    *db << "BEGIN IMMEDIATE;";
+    int added = 0;
+    int updated = 0;
+    int removed = 0;
+
+    bool transactionStarted = false;
+
     try {
-        // --- Удаляем записи о файлах, которых больше нет на диске ---
-        for (auto& kv : dbMap) {
+        *db << "BEGIN IMMEDIATE;";
+        transactionStarted = true;
+
+        logger->debug("Database transaction started");
+
+        // Удаление отсутствующих файлов
+        for (const auto& kv : dbMap) {
             if (!disk.count(kv.first)) {
+                logger->debug("Removing missing audio file: '{}'", kv.first);
+
                 *db << "DELETE FROM files WHERE rel_path = ?;" << kv.first;
+
                 changed = true;
+                ++removed;
             }
         }
 
-        // --- Добавляем новые / обновляем изменённые ---
-        for (auto& kv : disk) {
+        // Добавление новых и обновление изменённых файлов
+        for (const auto& kv : disk) {
             const std::string& rel = kv.first;
             const DiskEntry& de = kv.second;
+
             auto it = dbMap.find(rel);
+
             bool isNew = (it == dbMap.end());
+
             bool need = isNew || it->second.first != de.size || it->second.second != de.mtime;
+
             if (!need)
                 continue;
+
+            logger->debug("{} audio file: '{}'", isNew ? "Adding" : "Updating", rel);
 
             ProbeInfo pi = probeAudio((fs::path(bookDir) / rel).string());
 
@@ -328,18 +382,24 @@ bool AudioFilesBase::Impl::refreshLocked() {
                        " VALUES(?, 0, ?, ?, ?, ?, ?, ?, ?, ?);"
                     << rel << pi.duration << pi.sampleRate << pi.channels << pi.codec << pi.bitrate
                     << de.size << de.mtime << pi.title;
+
+                ++added;
             } else {
                 *db << "UPDATE files SET duration=?, sample_rate=?, channels=?, codec=?,"
                        " bitrate=?, size=?, mtime=?, title=? WHERE rel_path=?;"
                     << pi.duration << pi.sampleRate << pi.channels << pi.codec << pi.bitrate
                     << de.size << de.mtime << pi.title << rel;
+
+                ++updated;
             }
+
             changed = true;
         }
 
-        // --- Переназначаем idx по natural sort ---
+        // Переназначение индексов по natural sort
         {
             std::vector<std::string> paths;
+
             *db << "SELECT rel_path FROM files;" >>
                 [&](std::string rel) { paths.push_back(std::move(rel)); };
 
@@ -354,10 +414,40 @@ bool AudioFilesBase::Impl::refreshLocked() {
         }
 
         *db << "COMMIT;";
+        transactionStarted = false;
+
+        auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                           std::chrono::steady_clock::now() - startTime)
+                           .count();
+
+        logger->info("Audio database refresh completed: "
+                     "added={}, updated={}, removed={}, total={}, "
+                     "changed={}, duration={}ms",
+                     added, updated, removed, disk.size(), changed, elapsed);
+    } catch (const std::exception& e) {
+        logger->error("Audio database refresh failed: {}", e.what());
+
+        if (transactionStarted) {
+            try {
+                *db << "ROLLBACK;";
+
+                logger->warn("Database transaction rolled back");
+            } catch (const std::exception& rollbackError) {
+                logger->critical("Database rollback failed: {}", rollbackError.what());
+            }
+        }
+
+        throw;
     } catch (...) {
-        try {
-            *db << "ROLLBACK;";
-        } catch (...) {
+        logger->critical("Audio database refresh failed with unknown exception");
+
+        if (transactionStarted) {
+            try {
+                *db << "ROLLBACK;";
+                logger->warn("Database transaction rolled back");
+            } catch (...) {
+                logger->critical("Database rollback failed with unknown exception");
+            }
         }
         throw;
     }
@@ -392,8 +482,12 @@ AudioFilesBase& AudioFilesBase::operator=(AudioFilesBase&&) noexcept = default;
 void AudioFilesBase::prepare() {
     std::lock_guard lk(impl_->mtx);
 
+    auto logger = Logging::Get();
+
+    logger->info("Preparing AudioFilesBase: directory='{}'", impl_->bookDir);
+
     if (impl_->db) {
-        // Уже открыто — просто синхронизируемся с диском.
+        logger->debug("Database already initialized, refreshing existing database");
         impl_->refreshLocked();
         return;
     }
@@ -414,6 +508,8 @@ void AudioFilesBase::prepare() {
     }
 
     std::string dbPath = (fs::path(impl_->cacheDir) / "meta.db").string();
+    logger->debug("Opening audio database: '{}'", dbPath);
+
     try {
         sqlite_config config;
         config.flags = sqlite::OpenFlags::READWRITE | sqlite::OpenFlags::CREATE;
@@ -433,19 +529,34 @@ void AudioFilesBase::prepare() {
             *impl_->db << sql;
         }
     } catch (const sqlite::sqlite_exception& e) {
+        logger->error("Failed to initialize audio database: path='{}', error='{}'", dbPath,
+                      e.what());
+
         throw std::runtime_error("AudioFilesBase: failed to open/init database '" + dbPath +
                                  "': " + e.what());
     }
 
     impl_->refreshLocked();
+
+    logger->info("AudioFilesBase preparation completed: directory='{}'", impl_->bookDir);
 }
 
 bool AudioFilesBase::refresh() {
+    auto logger = Logging::Get();
+
     std::lock_guard lk(impl_->mtx);
+
     if (!impl_->db) {
         throw std::runtime_error("AudioFilesBase: prepare() not called");
     }
-    return impl_->refreshLocked();
+
+    logger->debug("Manual audio database refresh requested");
+
+    bool changed = impl_->refreshLocked();
+
+    logger->debug("Manual audio database refresh finished: changed={}", changed);
+
+    return changed;
 }
 
 bool AudioFilesBase::isStale() const {
@@ -605,12 +716,19 @@ std::pair<int, double> AudioFilesBase::locateByTime(double absSeconds) const {
 //  Сохранение прогресса и book-meta
 // ============================================================
 void AudioFilesBase::savePosition(const std::string& key, double seconds) {
+    auto logger = Logging::Get();
+
     std::lock_guard lk(impl_->mtx);
+
     if (!impl_->db)
         throw std::runtime_error("AudioFilesBase: prepare() not called");
+
     std::string metaKey = "position:" + key;
+
     *impl_->db << "INSERT OR REPLACE INTO book_meta(key, value) VALUES(?, ?);" << metaKey
                << std::to_string(seconds);
+
+    logger->debug("Playback position saved: key='{}', position={:.2f}s", key, seconds);
 }
 
 double AudioFilesBase::loadPosition(const std::string& key) const {
@@ -641,10 +759,16 @@ std::string AudioFilesBase::bookMeta(const std::string& key) const {
 }
 
 void AudioFilesBase::setBookMeta(const std::string& key, const std::string& value) {
+    auto logger = Logging::Get();
+
     std::lock_guard lk(impl_->mtx);
+
     if (!impl_->db)
         throw std::runtime_error("AudioFilesBase: prepare() not called");
+
     *impl_->db << "INSERT OR REPLACE INTO book_meta(key, value) VALUES(?, ?);" << key << value;
+
+    logger->debug("Book metadata updated: key='{}'", key);
 }
 
 // ============================================================
