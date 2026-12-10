@@ -48,14 +48,14 @@ struct Decoder::Impl {
     int audioStream = -1;
     AVRational timeBase = {1, 1};
 
-    // Флаг «в pkt лежит пакет, который не удалось отправить из-за EAGAIN»
+    // Flag “pkt contains a packet that could not be sent due to EAGAIN”
     bool hasPendingPkt_ = false;
 
-    // Позиция
+    // Position
     int currentFileIdx = -1;
-    double absPos = 0.0; // секунды от начала книги (позиция следующего сэмпла)
+    double absPos = 0.0; // seconds from the beginning of the book (position of the next sample)
     bool finished_ = false;
-    std::vector<float> pending_; // сэмплы, готовые к выдаче (после exact seek / overrun)
+    std::vector<float> pending_; // samples ready to be issued (after exact seek / overrun)
 
     Impl(AudioFilesBase& b, AudioTarget t) : bd(b), target(t) {
         auto logger = Logging::Get();
@@ -110,7 +110,7 @@ struct Decoder::Impl {
             av_frame_free(&frame);
     }
 
-    // ---------- открытие / закрытие файла ----------
+    // ---------- opening / closing a file ----------
 
     void closeFile() {
         if (swr)
@@ -126,7 +126,7 @@ struct Decoder::Impl {
         audioStream = -1;
         timeBase = {1, 1};
         hasPendingPkt_ = false;
-        // currentFileIdx сохраняется — помним, в каком файле работали.
+        // currentFileIdx is saved - we remember which file we worked in
     }
 
     void openFile(int idx) {
@@ -178,7 +178,7 @@ struct Decoder::Impl {
 
             int sourceChannels = 0;
 
-            // Конфигурируем ресемплер: из нативного формата файла в target.
+            // Configure the resampler: from the native file format to the target
 #if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(57, 28, 100)
             sourceChannels = codec->ch_layout.nb_channels;
             AVChannelLayout outLayout;
@@ -229,7 +229,7 @@ struct Decoder::Impl {
         }
     }
 
-    // ---------- чтение и декодирование кадров ----------
+    // ---------- reading and decoding frames ----------
 
     bool readNextFrame() {
         while (true) {
@@ -247,12 +247,12 @@ struct Decoder::Impl {
                 throw std::runtime_error("Decoder: avcodec_receive_frame failed: " + avErr(rc));
             }
 
-            // Нужен ещё вход — читаем пакет и шлём его в декодер.
+            // We need another input - we read the packet and send it to the decoder
             while (true) {
                 if (!hasPendingPkt_) {
                     rc = av_read_frame(fmt, pkt);
                     if (rc == AVERROR_EOF) {
-                        // Сигнализируем декодеру EOF, идём в receive.
+                        // Signal the decoder EOF, go to receive
                         avcodec_send_packet(codec, nullptr);
                         break;
                     }
@@ -276,11 +276,11 @@ struct Decoder::Impl {
                 if (rc == 0) {
                     av_packet_unref(pkt);
                     hasPendingPkt_ = false;
-                    break; // отправлен, идём в receive
+                    break; // sent, go to receive
                 }
                 if (rc == AVERROR(EAGAIN)) {
-                    // Буфер кодека полон — сначала надо сделать receive.
-                    // pkt оставляем, попробуем отправить в следующий раз.
+                    // Codec buffer is full - first we need to do receive.
+                    // leave pkt, we'll try to send it next time
                     break;
                 }
                 av_packet_unref(pkt);
@@ -357,6 +357,13 @@ struct Decoder::Impl {
             pending_.clear();
             closeFile();
             absPos = totalTime_;
+            // Keep currentFilePos() consistent: if a file was previously open, point
+            // at the last file so the reported local position is within that file's
+            // duration. If we were fresh (currentFileIdx == -1) leave the sentinel
+            // untouched — "no file open" is a documented state.
+            if (currentFileIdx >= 0 && fileCount_ > 0) {
+                currentFileIdx = fileCount_ - 1;
+            }
             finished_ = true;
             return;
         }
@@ -402,7 +409,7 @@ struct Decoder::Impl {
         double rate = static_cast<double>(target.sampleRate) * target.channels;
 
         if (!exact) {
-            // Один кадр — чтобы узнать, куда реально попали.
+            // One frame - to find out where they actually got
             if (!readNextFrame()) {
                 absPos = fileStart;
                 if (fileIdx + 1 >= fileCount_)
@@ -416,7 +423,7 @@ struct Decoder::Impl {
             return;
         }
 
-        // exact: декодируем кадры и отбрасываем сэмплы до offset.
+        // exact: decode frames and discard samples to offset
         std::vector<float> buffer;
         double firstFrameStart = -1.0;
         bool reachedTarget = false;
@@ -434,7 +441,7 @@ struct Decoder::Impl {
         }
 
         if (buffer.empty() || !reachedTarget) {
-            // EOF случился раньше цели — отдадим то, что успели.
+            // EOF happened before the goal - let's give back what we managed to do
             absPos =
                 fileStart + (firstFrameStart > 0.0 ? firstFrameStart : 0.0) + buffer.size() / rate;
             if (absPos > totalTime_)
@@ -461,34 +468,55 @@ struct Decoder::Impl {
                       currentFileIdx, absPos, exact);
     }
 
-    // ---------- декодирование ----------
+    // ---------- decoding ----------
 
     std::vector<float> decode(double seconds) {
         if (!std::isfinite(seconds)) {
             throw std::runtime_error("Decoder: seconds must be finite");
         }
-
         if (seconds < 0.0) {
             throw std::runtime_error("Decoder: negative seconds");
         }
 
-        double rate = static_cast<double>(target.sampleRate) * target.channels;
-        size_t targetFloats = static_cast<size_t>(seconds * rate);
+        const double rate = static_cast<double>(target.sampleRate) * target.channels;
+
+        // static_cast<size_t>(seconds * rate) is UB once seconds * rate exceeds
+        // size_t::max. Reject such requests before the cast. Using half of
+        // size_t::max leaves headroom for platform-specific allocation limits
+        // and guarantees the cast below is well-defined.
+        const double maxSafeSeconds =
+            static_cast<double>(std::numeric_limits<size_t>::max() / 2) / rate;
+        if (seconds > maxSafeSeconds) {
+            throw std::runtime_error("Decoder: requested duration too large");
+        }
+
+        const size_t requestedFloats = static_cast<size_t>(seconds * rate);
+
+        // Cap the allocation hint by what the remaining part of the book can
+        // produce (+1 s slack for swr flush residue). The loop's stopping
+        // condition is still `requestedFloats` — this only prevents pathological
+        // reservations for requests like decodeNext(1e10) on a short book, which
+        // is a common "give me the whole rest" pattern from the transcription
+        // pipeline.
+        const size_t remainingFloats =
+            static_cast<size_t>(std::max(0.0, totalTime_ - absPos) * rate);
+        const size_t reserveFloats =
+            std::min(requestedFloats, remainingFloats + static_cast<size_t>(rate));
 
         std::vector<float> out;
-        out.reserve(targetFloats);
+        out.reserve(reserveFloats);
 
-        while (out.size() < targetFloats && !finished_) {
-            // 1) Сначала — что уже готово (после exact seek / предыдущего overrun).
+        while (out.size() < requestedFloats && !finished_) {
+            // 1) Drain pending_ first (exact-seek residue / previous overrun)
             if (!pending_.empty()) {
-                size_t need = targetFloats - out.size();
+                size_t need = requestedFloats - out.size();
                 size_t take = std::min(need, pending_.size());
                 out.insert(out.end(), pending_.begin(), pending_.begin() + take);
                 pending_.erase(pending_.begin(), pending_.begin() + take);
                 continue;
             }
 
-            // 2) Открываем следующий файл (или завершаемся).
+            // 2) Open the next file (or finish)
             if (fmt == nullptr) {
                 int nextIdx = (currentFileIdx < 0) ? 0 : currentFileIdx + 1;
                 if (nextIdx >= fileCount_) {
@@ -499,7 +527,7 @@ struct Decoder::Impl {
                 continue;
             }
 
-            // 3) Читаем кадр. EOF — сбрасываем swr, закрываем файл, идём дальше.
+            // 3) Read a frame. EOF: flush swr, close, continue with the next file
             if (!readNextFrame()) {
                 auto tail = flushSwr();
                 if (!tail.empty()) {
@@ -509,9 +537,9 @@ struct Decoder::Impl {
                 continue;
             }
 
-            // 4) Ресемплим, отдаём сколько нужно, остаток — в pending_.
+            // 4) Resample; emit what fits, push the remainder into pending_
             auto fb = convertFrame(frame);
-            size_t need = targetFloats - out.size();
+            size_t need = requestedFloats - out.size();
             size_t take = std::min(need, fb.size());
             out.insert(out.end(), fb.begin(), fb.begin() + take);
             if (take < fb.size()) {

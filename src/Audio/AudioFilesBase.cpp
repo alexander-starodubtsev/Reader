@@ -33,7 +33,7 @@ using namespace sqlite;
 namespace {
 
 // ------------------------------------------------------------
-//  RAII для AVFormatContext + утилиты ошибок
+// RAII for AVFormatContext + error utilities
 // ------------------------------------------------------------
 struct FormatCtx {
     AVFormatContext* ctx = nullptr;
@@ -98,7 +98,7 @@ int naturalCompare(const std::string& a, const std::string& b) {
 }
 
 // ------------------------------------------------------------
-//  Зондирование одного файла через FFmpeg
+// Probing a single file using FFmpeg
 // ------------------------------------------------------------
 struct ProbeInfo {
     double duration = 0.0;
@@ -193,7 +193,7 @@ ProbeInfo probeAudio(const std::string& absPath) {
 }
 
 // ------------------------------------------------------------
-//  Сканирование папки книги
+// Scanning the book folder
 // ------------------------------------------------------------
 bool hasAudioExtension(const std::string& path) {
     std::string ext = fs::path(path).extension().string();
@@ -274,7 +274,7 @@ std::map<std::string, DiskEntry> scanDisk(const std::string& bookDir) {
 }
 
 // ------------------------------------------------------------
-//  Схема БД
+// Database schema
 // ------------------------------------------------------------
 const char* kSchemaStmts[] = {
     "CREATE TABLE IF NOT EXISTS files ("
@@ -310,7 +310,7 @@ struct AudioFilesBase::Impl {
 
     ~Impl() = default;
 
-    // Требует, чтобы mtx уже был захвачен.
+    // Requires that mtx has already been acquired
     bool refreshLocked();
 };
 
@@ -322,7 +322,6 @@ bool AudioFilesBase::Impl::refreshLocked() {
 
     auto disk = scanDisk(bookDir);
 
-    // Что уже лежит в БД
     std::map<std::string, std::pair<int64_t, int64_t>> dbMap;
 
     *db << "SELECT rel_path, size, mtime FROM files;" >>
@@ -346,7 +345,7 @@ bool AudioFilesBase::Impl::refreshLocked() {
 
         logger->debug("Database transaction started");
 
-        // Удаление отсутствующих файлов
+        // Deleting missing files
         for (const auto& kv : dbMap) {
             if (!disk.count(kv.first)) {
                 logger->debug("Removing missing audio file: '{}'", kv.first);
@@ -358,7 +357,7 @@ bool AudioFilesBase::Impl::refreshLocked() {
             }
         }
 
-        // Добавление новых и обновление изменённых файлов
+        // Adding new files and updating modified files
         for (const auto& kv : disk) {
             const std::string& rel = kv.first;
             const DiskEntry& de = kv.second;
@@ -396,7 +395,7 @@ bool AudioFilesBase::Impl::refreshLocked() {
             changed = true;
         }
 
-        // Переназначение индексов по natural sort
+        // Reassigning indices based on natural sort order
         {
             std::vector<std::string> paths;
 
@@ -515,16 +514,16 @@ void AudioFilesBase::prepare() {
         config.flags = sqlite::OpenFlags::READWRITE | sqlite::OpenFlags::CREATE;
         impl_->db = std::make_unique<sqlite::database>(dbPath, config);
 
-        // journal_mode возвращает одну строку — её надо поглотить.
+        // journal_mode returns a single row — it needs to be consumed
         {
             std::string mode;
             *impl_->db << "PRAGMA journal_mode=WAL;" >> mode;
         }
-        // synchronous и foreign_keys строк не возвращают.
+        // synchronous and foreign_keys do not return any rows
         *impl_->db << "PRAGMA synchronous=NORMAL;";
         *impl_->db << "PRAGMA foreign_keys=ON;";
 
-        // По одному утверждению за раз.
+        // One statement at a time
         for (const char* sql : kSchemaStmts) {
             *impl_->db << sql;
         }
@@ -587,7 +586,7 @@ bool AudioFilesBase::isStale() const {
 }
 
 // ============================================================
-//  Чтение метаданных
+//  Reading metadata
 // ============================================================
 int AudioFilesBase::fileCount() const {
     std::lock_guard lk(impl_->mtx);
@@ -713,7 +712,7 @@ std::pair<int, double> AudioFilesBase::locateByTime(double absSeconds) const {
 }
 
 // ============================================================
-//  Сохранение прогресса и book-meta
+// Saving progress and book-meta
 // ============================================================
 void AudioFilesBase::savePosition(const std::string& key, double seconds) {
     auto logger = Logging::Get();
@@ -772,12 +771,10 @@ void AudioFilesBase::setBookMeta(const std::string& key, const std::string& valu
 }
 
 // ============================================================
-//  Служебное
+//  Service / Administrative
 // ============================================================
 const std::string& AudioFilesBase::bookDir() const { return impl_->bookDir; }
 const std::string& AudioFilesBase::cacheDir() const { return impl_->cacheDir; }
 
-// Определения static constexpr — для C++14 и ниже. В C++17+ они inline,
-// но повторное определение не мешает.
 constexpr const char* AudioFilesBase::kKeyListen;
 constexpr const char* AudioFilesBase::kKeyTranscribe;
