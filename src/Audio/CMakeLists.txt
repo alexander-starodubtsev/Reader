@@ -15,3 +15,7 @@ target_link_libraries(reader_audio
         SQLite3::SQLite3
         whisper
 )
+
+target_include_directories(reader_audio PRIVATE
+    ${sqlite_modern_cpp_SOURCE_DIR}/hdr
+)

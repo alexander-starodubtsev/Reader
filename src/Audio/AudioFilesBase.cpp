@@ -8,7 +8,7 @@ extern "C" {
 #include <libavutil/dict.h>
 }
 
-#include <sqlite3.h>
+#include <sqlite_modern_cpp.h>
 
 #include <algorithm>
 #include <cctype>
@@ -18,6 +18,7 @@ extern "C" {
 #include <filesystem>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -25,55 +26,9 @@ extern "C" {
 #include <vector>
 
 namespace fs = std::filesystem;
+using namespace sqlite;
 
 namespace {
-
-// ------------------------------------------------------------
-//  RAII для sqlite3_stmt
-// ------------------------------------------------------------
-struct Stmt {
-    sqlite3_stmt* s = nullptr;
-    Stmt() = default;
-    ~Stmt() {
-        if (s)
-            sqlite3_finalize(s);
-    }
-    Stmt(const Stmt&) = delete;
-    Stmt& operator=(const Stmt&) = delete;
-    Stmt(Stmt&& o) noexcept : s(o.s) { o.s = nullptr; }
-    Stmt& operator=(Stmt&& o) noexcept {
-        if (this != &o) {
-            if (s)
-                sqlite3_finalize(s);
-            s = o.s;
-            o.s = nullptr;
-        }
-        return *this;
-    }
-};
-
-Stmt prepareStmt(sqlite3* db, const std::string& sql) {
-    Stmt st;
-    int rc = sqlite3_prepare_v2(db, sql.c_str(), -1, &st.s, nullptr);
-    if (rc != SQLITE_OK) {
-        throw std::runtime_error("AudioFilesBase: sqlite3_prepare_v2 failed (" +
-                                 std::string(sqlite3_errmsg(db)) + "); SQL: " + sql);
-    }
-    return st;
-}
-
-void exec(sqlite3* db, const std::string& sql) {
-    char* err = nullptr;
-    int rc = sqlite3_exec(db, sql.c_str(), nullptr, nullptr, &err);
-    if (rc != SQLITE_OK) {
-        std::string msg = "AudioFilesBase: sqlite3_exec failed: ";
-        msg += err ? err : sqlite3_errmsg(db);
-        if (err)
-            sqlite3_free(err);
-        msg += "; SQL: " + sql;
-        throw std::runtime_error(msg);
-    }
-}
 
 // ------------------------------------------------------------
 //  RAII для AVFormatContext + утилиты ошибок
@@ -295,30 +250,26 @@ std::map<std::string, DiskEntry> scanDisk(const std::string& bookDir) {
 // ------------------------------------------------------------
 //  Схема БД
 // ------------------------------------------------------------
-const char* kSchemaSql = "CREATE TABLE IF NOT EXISTS files ("
-                         "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
-                         "  rel_path TEXT NOT NULL UNIQUE,"
-                         "  idx INTEGER NOT NULL,"
-                         "  duration REAL NOT NULL,"
-                         "  sample_rate INTEGER NOT NULL,"
-                         "  channels INTEGER NOT NULL,"
-                         "  codec TEXT NOT NULL,"
-                         "  bitrate INTEGER NOT NULL,"
-                         "  size INTEGER NOT NULL,"
-                         "  mtime INTEGER NOT NULL,"
-                         "  title TEXT NOT NULL DEFAULT ''"
-                         ");"
-                         "CREATE INDEX IF NOT EXISTS files_idx ON files(idx);"
-                         "CREATE TABLE IF NOT EXISTS book_meta ("
-                         "  key TEXT PRIMARY KEY,"
-                         "  value TEXT NOT NULL"
-                         ");";
-
-sqlite3* dbOrThrow(sqlite3* db) {
-    if (!db)
-        throw std::runtime_error("AudioFilesBase: prepare() not called");
-    return db;
-}
+const char* kSchemaStmts[] = {
+    "CREATE TABLE IF NOT EXISTS files ("
+    "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
+    "  rel_path TEXT NOT NULL UNIQUE,"
+    "  idx INTEGER NOT NULL,"
+    "  duration REAL NOT NULL,"
+    "  sample_rate INTEGER NOT NULL,"
+    "  channels INTEGER NOT NULL,"
+    "  codec TEXT NOT NULL,"
+    "  bitrate INTEGER NOT NULL,"
+    "  size INTEGER NOT NULL,"
+    "  mtime INTEGER NOT NULL,"
+    "  title TEXT NOT NULL DEFAULT ''"
+    ");",
+    "CREATE INDEX IF NOT EXISTS files_idx ON files(idx);",
+    "CREATE TABLE IF NOT EXISTS book_meta ("
+    "  key TEXT PRIMARY KEY,"
+    "  value TEXT NOT NULL"
+    ");",
+};
 
 } // anonymous namespace
 
@@ -328,15 +279,10 @@ sqlite3* dbOrThrow(sqlite3* db) {
 struct AudioFilesBase::Impl {
     std::string bookDir;
     std::string cacheDir;
-    sqlite3* db = nullptr;
+    std::unique_ptr<sqlite::database> db;
     mutable std::mutex mtx;
 
-    ~Impl() {
-        if (db) {
-            sqlite3_close(db);
-            db = nullptr;
-        }
-    }
+    ~Impl() = default;
 
     // Требует, чтобы mtx уже был захвачен.
     bool refreshLocked();
@@ -347,43 +293,35 @@ bool AudioFilesBase::Impl::refreshLocked() {
 
     // Что уже лежит в БД
     std::map<std::string, std::pair<int64_t, int64_t>> dbMap; // rel -> (size, mtime)
-    {
-        Stmt st = prepareStmt(db, "SELECT rel_path, size, mtime FROM files;");
-        while (sqlite3_step(st.s) == SQLITE_ROW) {
-            std::string p = reinterpret_cast<const char*>(sqlite3_column_text(st.s, 0));
-            dbMap[p] = {sqlite3_column_int64(st.s, 1), sqlite3_column_int64(st.s, 2)};
-        }
-    }
+    *db << "SELECT rel_path, size, mtime FROM files;" >>
+        [&](std::string rel, int64_t size, int64_t mtime) {
+            dbMap[std::move(rel)] = {size, mtime};
+        };
 
     bool changed = false;
 
-    exec(db, "BEGIN IMMEDIATE;");
+    *db << "BEGIN IMMEDIATE;";
     try {
         // --- Удаляем записи о файлах, которых больше нет на диске ---
         {
-            Stmt del = prepareStmt(db, "DELETE FROM files WHERE rel_path = ?;");
+            auto del = *db << "DELETE FROM files WHERE rel_path = ?;";
             for (auto& kv : dbMap) {
                 if (!disk.count(kv.first)) {
-                    sqlite3_reset(del.s);
-                    sqlite3_bind_text(del.s, 1, kv.first.c_str(), -1, SQLITE_TRANSIENT);
-                    if (sqlite3_step(del.s) != SQLITE_DONE) {
-                        throw std::runtime_error("AudioFilesBase: DELETE failed: " +
-                                                 std::string(sqlite3_errmsg(db)));
-                    }
-                    changed = true;
+                    del << kv.first;
+                    del.execute();
                 }
             }
+            if (dbMap.size() != disk.size())
+                changed = true;
         }
 
         // --- Добавляем новые / обновляем изменённые ---
         {
-            Stmt ins =
-                prepareStmt(db, "INSERT INTO files(rel_path, idx, duration, sample_rate, channels,"
-                                " codec, bitrate, size, mtime, title)"
-                                " VALUES(?, 0, ?, ?, ?, ?, ?, ?, ?, ?);");
-            Stmt upd =
-                prepareStmt(db, "UPDATE files SET duration=?, sample_rate=?, channels=?, codec=?,"
-                                " bitrate=?, size=?, mtime=?, title=? WHERE rel_path=?;");
+            auto ins = *db << "INSERT INTO files(rel_path, idx, duration, sample_rate, channels,"
+                              " codec, bitrate, size, mtime, title)"
+                              " VALUES(?, 0, ?, ?, ?, ?, ?, ?, ?, ?);";
+            auto upd = *db << "UPDATE files SET duration=?, sample_rate=?, channels=?, codec=?,"
+                              " bitrate=?, size=?, mtime=?, title=? WHERE rel_path=?;";
 
             for (auto& kv : disk) {
                 const std::string& rel = kv.first;
@@ -397,35 +335,13 @@ bool AudioFilesBase::Impl::refreshLocked() {
                 ProbeInfo pi = probeAudio((fs::path(bookDir) / rel).string());
 
                 if (it == dbMap.end()) {
-                    sqlite3_reset(ins.s);
-                    sqlite3_bind_text(ins.s, 1, rel.c_str(), -1, SQLITE_TRANSIENT);
-                    sqlite3_bind_double(ins.s, 2, pi.duration);
-                    sqlite3_bind_int(ins.s, 3, pi.sampleRate);
-                    sqlite3_bind_int(ins.s, 4, pi.channels);
-                    sqlite3_bind_text(ins.s, 5, pi.codec.c_str(), -1, SQLITE_TRANSIENT);
-                    sqlite3_bind_int64(ins.s, 6, pi.bitrate);
-                    sqlite3_bind_int64(ins.s, 7, de.size);
-                    sqlite3_bind_int64(ins.s, 8, de.mtime);
-                    sqlite3_bind_text(ins.s, 9, pi.title.c_str(), -1, SQLITE_TRANSIENT);
-                    if (sqlite3_step(ins.s) != SQLITE_DONE) {
-                        throw std::runtime_error("AudioFilesBase: INSERT failed for '" + rel +
-                                                 "': " + std::string(sqlite3_errmsg(db)));
-                    }
+                    ins << rel << pi.duration << pi.sampleRate << pi.channels << pi.codec
+                        << pi.bitrate << de.size << de.mtime << pi.title;
+                    ins.execute();
                 } else {
-                    sqlite3_reset(upd.s);
-                    sqlite3_bind_double(upd.s, 1, pi.duration);
-                    sqlite3_bind_int(upd.s, 2, pi.sampleRate);
-                    sqlite3_bind_int(upd.s, 3, pi.channels);
-                    sqlite3_bind_text(upd.s, 4, pi.codec.c_str(), -1, SQLITE_TRANSIENT);
-                    sqlite3_bind_int64(upd.s, 5, pi.bitrate);
-                    sqlite3_bind_int64(upd.s, 6, de.size);
-                    sqlite3_bind_int64(upd.s, 7, de.mtime);
-                    sqlite3_bind_text(upd.s, 8, pi.title.c_str(), -1, SQLITE_TRANSIENT);
-                    sqlite3_bind_text(upd.s, 9, rel.c_str(), -1, SQLITE_TRANSIENT);
-                    if (sqlite3_step(upd.s) != SQLITE_DONE) {
-                        throw std::runtime_error("AudioFilesBase: UPDATE failed for '" + rel +
-                                                 "': " + std::string(sqlite3_errmsg(db)));
-                    }
+                    upd << pi.duration << pi.sampleRate << pi.channels << pi.codec << pi.bitrate
+                        << de.size << de.mtime << pi.title << rel;
+                    upd.execute();
                 }
                 changed = true;
             }
@@ -434,30 +350,24 @@ bool AudioFilesBase::Impl::refreshLocked() {
         // --- Переназначаем idx по natural sort ---
         {
             std::vector<std::string> paths;
-            {
-                Stmt st = prepareStmt(db, "SELECT rel_path FROM files;");
-                while (sqlite3_step(st.s) == SQLITE_ROW) {
-                    paths.emplace_back(reinterpret_cast<const char*>(sqlite3_column_text(st.s, 0)));
-                }
-            }
+            *db << "SELECT rel_path FROM files;" >>
+                [&](std::string rel) { paths.push_back(std::move(rel)); };
+
             std::sort(paths.begin(), paths.end(), [](const std::string& a, const std::string& b) {
                 return naturalCompare(a, b) < 0;
             });
-            Stmt upd = prepareStmt(db, "UPDATE files SET idx=? WHERE rel_path=?;");
+
+            auto upd = *db << "UPDATE files SET idx=? WHERE rel_path=?;";
             for (size_t k = 0; k < paths.size(); ++k) {
-                sqlite3_reset(upd.s);
-                sqlite3_bind_int(upd.s, 1, static_cast<int>(k));
-                sqlite3_bind_text(upd.s, 2, paths[k].c_str(), -1, SQLITE_TRANSIENT);
-                if (sqlite3_step(upd.s) != SQLITE_DONE) {
-                    throw std::runtime_error("AudioFilesBase: re-index failed");
-                }
+                upd << static_cast<int>(k) << paths[k];
+                upd.execute();
             }
         }
 
-        exec(db, "COMMIT;");
+        *db << "COMMIT;";
     } catch (...) {
         try {
-            exec(db, "ROLLBACK;");
+            *db << "ROLLBACK;";
         } catch (...) {
         }
         throw;
@@ -515,28 +425,29 @@ void AudioFilesBase::prepare() {
     }
 
     std::string dbPath = (fs::path(impl_->cacheDir) / "meta.db").string();
-    sqlite3* db = nullptr;
-    int rc =
-        sqlite3_open_v2(dbPath.c_str(), &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
-    if (rc != SQLITE_OK) {
-        std::string msg = "AudioFilesBase: cannot open '" + dbPath + "': ";
-        msg += db ? sqlite3_errmsg(db) : "unknown";
-        if (db)
-            sqlite3_close(db);
-        throw std::runtime_error(msg);
-    }
-
     try {
-        exec(db, "PRAGMA journal_mode=WAL;");
-        exec(db, "PRAGMA synchronous=NORMAL;");
-        exec(db, "PRAGMA foreign_keys=ON;");
-        exec(db, kSchemaSql);
-    } catch (...) {
-        sqlite3_close(db);
-        throw;
+        sqlite_config config;
+        config.flags = sqlite::OpenFlags::READWRITE | sqlite::OpenFlags::CREATE;
+        impl_->db = std::make_unique<sqlite::database>(dbPath, config);
+
+        // journal_mode возвращает одну строку — её надо поглотить.
+        {
+            std::string mode;
+            *impl_->db << "PRAGMA journal_mode=WAL;" >> mode;
+        }
+        // synchronous и foreign_keys строк не возвращают.
+        *impl_->db << "PRAGMA synchronous=NORMAL;";
+        *impl_->db << "PRAGMA foreign_keys=ON;";
+
+        // По одному утверждению за раз.
+        for (const char* sql : kSchemaStmts) {
+            *impl_->db << sql;
+        }
+    } catch (const sqlite::sqlite_exception& e) {
+        throw std::runtime_error("AudioFilesBase: failed to open/init database '" + dbPath +
+                                 "': " + e.what());
     }
 
-    impl_->db = db;
     impl_->refreshLocked();
 }
 
@@ -556,11 +467,10 @@ bool AudioFilesBase::isStale() const {
     auto disk = scanDisk(impl_->bookDir);
 
     std::map<std::string, std::pair<int64_t, int64_t>> dbMap;
-    Stmt st = prepareStmt(impl_->db, "SELECT rel_path, size, mtime FROM files;");
-    while (sqlite3_step(st.s) == SQLITE_ROW) {
-        std::string p = reinterpret_cast<const char*>(sqlite3_column_text(st.s, 0));
-        dbMap[p] = {sqlite3_column_int64(st.s, 1), sqlite3_column_int64(st.s, 2)};
-    }
+    *impl_->db << "SELECT rel_path, size, mtime FROM files;" >>
+        [&](std::string rel, int64_t size, int64_t mtime) {
+            dbMap[std::move(rel)] = {size, mtime};
+        };
 
     if (disk.size() != dbMap.size())
         return true;
@@ -581,101 +491,108 @@ bool AudioFilesBase::isStale() const {
 // ============================================================
 int AudioFilesBase::fileCount() const {
     std::lock_guard lk(impl_->mtx);
-    sqlite3* db = dbOrThrow(impl_->db);
-    Stmt st = prepareStmt(db, "SELECT COUNT(*) FROM files;");
-    if (sqlite3_step(st.s) != SQLITE_ROW) {
-        throw std::runtime_error("AudioFilesBase: COUNT query failed");
-    }
-    return sqlite3_column_int(st.s, 0);
+    if (!impl_->db)
+        throw std::runtime_error("AudioFilesBase: prepare() not called");
+    int count = 0;
+    *impl_->db << "SELECT COUNT(*) FROM files;" >> count;
+    return count;
 }
 
 FileInfo AudioFilesBase::getFile(int index) const {
     std::lock_guard lk(impl_->mtx);
-    sqlite3* db = dbOrThrow(impl_->db);
-    Stmt st = prepareStmt(db, "SELECT id, rel_path, idx, duration, sample_rate, channels,"
-                              " codec, bitrate, size, mtime, title"
-                              " FROM files WHERE idx = ?;");
-    sqlite3_bind_int(st.s, 1, index);
-    if (sqlite3_step(st.s) != SQLITE_ROW) {
+    if (!impl_->db)
+        throw std::runtime_error("AudioFilesBase: prepare() not called");
+
+    FileInfo fi;
+    bool found = false;
+    *impl_->db << "SELECT id, rel_path, idx, duration, sample_rate, channels,"
+                  " codec, bitrate, size, mtime, title"
+                  " FROM files WHERE idx = ?;"
+               << index >>
+        [&](int64_t id, std::string rel, int idx, double dur, int sr, int ch, std::string codec,
+            int64_t br, int64_t sz, int64_t mtime, std::string title) {
+            fi.id = id;
+            fi.relPath = std::move(rel);
+            fi.index = idx;
+            fi.duration = dur;
+            fi.sampleRate = sr;
+            fi.channels = ch;
+            fi.codec = std::move(codec);
+            fi.bitrate = br;
+            fi.size = sz;
+            fi.mtime = mtime;
+            fi.title = std::move(title);
+            found = true;
+        };
+
+    if (!found) {
         throw std::runtime_error("AudioFilesBase: file index " + std::to_string(index) +
                                  " not found");
     }
-    FileInfo fi;
-    fi.id = sqlite3_column_int64(st.s, 0);
-    fi.relPath = reinterpret_cast<const char*>(sqlite3_column_text(st.s, 1));
-    fi.index = sqlite3_column_int(st.s, 2);
-    fi.duration = sqlite3_column_double(st.s, 3);
-    fi.sampleRate = sqlite3_column_int(st.s, 4);
-    fi.channels = sqlite3_column_int(st.s, 5);
-    fi.codec = reinterpret_cast<const char*>(sqlite3_column_text(st.s, 6));
-    fi.bitrate = sqlite3_column_int64(st.s, 7);
-    fi.size = sqlite3_column_int64(st.s, 8);
-    fi.mtime = sqlite3_column_int64(st.s, 9);
-    fi.title = reinterpret_cast<const char*>(sqlite3_column_text(st.s, 10));
     return fi;
 }
 
 std::vector<FileInfo> AudioFilesBase::allFiles() const {
     std::lock_guard lk(impl_->mtx);
-    sqlite3* db = dbOrThrow(impl_->db);
-    Stmt st = prepareStmt(db, "SELECT id, rel_path, idx, duration, sample_rate, channels,"
-                              " codec, bitrate, size, mtime, title"
-                              " FROM files ORDER BY idx;");
+    if (!impl_->db)
+        throw std::runtime_error("AudioFilesBase: prepare() not called");
+
     std::vector<FileInfo> out;
-    while (sqlite3_step(st.s) == SQLITE_ROW) {
-        FileInfo fi;
-        fi.id = sqlite3_column_int64(st.s, 0);
-        fi.relPath = reinterpret_cast<const char*>(sqlite3_column_text(st.s, 1));
-        fi.index = sqlite3_column_int(st.s, 2);
-        fi.duration = sqlite3_column_double(st.s, 3);
-        fi.sampleRate = sqlite3_column_int(st.s, 4);
-        fi.channels = sqlite3_column_int(st.s, 5);
-        fi.codec = reinterpret_cast<const char*>(sqlite3_column_text(st.s, 6));
-        fi.bitrate = sqlite3_column_int64(st.s, 7);
-        fi.size = sqlite3_column_int64(st.s, 8);
-        fi.mtime = sqlite3_column_int64(st.s, 9);
-        fi.title = reinterpret_cast<const char*>(sqlite3_column_text(st.s, 10));
-        out.push_back(std::move(fi));
-    }
+    *impl_->db << "SELECT id, rel_path, idx, duration, sample_rate, channels,"
+                  " codec, bitrate, size, mtime, title"
+                  " FROM files ORDER BY idx;" >>
+        [&](int64_t id, std::string rel, int idx, double dur, int sr, int ch, std::string codec,
+            int64_t br, int64_t sz, int64_t mtime, std::string title) {
+            FileInfo fi;
+            fi.id = id;
+            fi.relPath = std::move(rel);
+            fi.index = idx;
+            fi.duration = dur;
+            fi.sampleRate = sr;
+            fi.channels = ch;
+            fi.codec = std::move(codec);
+            fi.bitrate = br;
+            fi.size = sz;
+            fi.mtime = mtime;
+            fi.title = std::move(title);
+            out.push_back(std::move(fi));
+        };
     return out;
 }
 
 double AudioFilesBase::totalSeconds() const {
     std::lock_guard lk(impl_->mtx);
-    sqlite3* db = dbOrThrow(impl_->db);
-    Stmt st = prepareStmt(db, "SELECT COALESCE(SUM(duration), 0.0) FROM files;");
-    if (sqlite3_step(st.s) != SQLITE_ROW) {
-        throw std::runtime_error("AudioFilesBase: SUM(duration) failed");
-    }
-    return sqlite3_column_double(st.s, 0);
+    if (!impl_->db)
+        throw std::runtime_error("AudioFilesBase: prepare() not called");
+    double total = 0.0;
+    *impl_->db << "SELECT COALESCE(SUM(duration), 0.0) FROM files;" >> total;
+    return total;
 }
 
 double AudioFilesBase::absoluteStartTime(int index) const {
     std::lock_guard lk(impl_->mtx);
-    sqlite3* db = dbOrThrow(impl_->db);
-    Stmt st = prepareStmt(db, "SELECT COALESCE(SUM(duration), 0.0) FROM files WHERE idx < ?;");
-    sqlite3_bind_int(st.s, 1, index);
-    if (sqlite3_step(st.s) != SQLITE_ROW) {
-        throw std::runtime_error("AudioFilesBase: SUM(duration) WHERE idx<? failed");
-    }
-    return sqlite3_column_double(st.s, 0);
+    if (!impl_->db)
+        throw std::runtime_error("AudioFilesBase: prepare() not called");
+    double sum = 0.0;
+    *impl_->db << "SELECT COALESCE(SUM(duration), 0.0) FROM files WHERE idx < ?;" << index >> sum;
+    return sum;
 }
 
 std::pair<int, double> AudioFilesBase::locateByTime(double absSeconds) const {
     std::lock_guard lk(impl_->mtx);
-    sqlite3* db = dbOrThrow(impl_->db);
+    if (!impl_->db)
+        throw std::runtime_error("AudioFilesBase: prepare() not called");
 
-    Stmt st = prepareStmt(db, "SELECT idx, duration FROM files ORDER BY idx;");
     std::vector<std::pair<int, double>> rows;
-    double total = 0.0;
-    while (sqlite3_step(st.s) == SQLITE_ROW) {
-        int idx = sqlite3_column_int(st.s, 0);
-        double dur = sqlite3_column_double(st.s, 1);
-        rows.emplace_back(idx, dur);
-        total += dur;
-    }
+    *impl_->db << "SELECT idx, duration FROM files ORDER BY idx;" >>
+        [&](int idx, double dur) { rows.emplace_back(idx, dur); };
+
     if (rows.empty())
         return {-1, 0.0};
+
+    double total = 0.0;
+    for (auto& r : rows)
+        total += r.second;
 
     if (absSeconds <= 0.0)
         return {rows.front().first, 0.0};
@@ -691,7 +608,6 @@ std::pair<int, double> AudioFilesBase::locateByTime(double absSeconds) const {
         }
         acc += r.second;
     }
-    // Крайний случай с плавающей точкой
     auto& last = rows.back();
     return {last.first, last.second};
 }
@@ -701,59 +617,45 @@ std::pair<int, double> AudioFilesBase::locateByTime(double absSeconds) const {
 // ============================================================
 void AudioFilesBase::savePosition(const std::string& key, double seconds) {
     std::lock_guard lk(impl_->mtx);
-    sqlite3* db = dbOrThrow(impl_->db);
+    if (!impl_->db)
+        throw std::runtime_error("AudioFilesBase: prepare() not called");
     std::string metaKey = "position:" + key;
-    std::string val = std::to_string(seconds);
-
-    Stmt st = prepareStmt(db, "INSERT OR REPLACE INTO book_meta(key, value) VALUES(?, ?);");
-    sqlite3_bind_text(st.s, 1, metaKey.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(st.s, 2, val.c_str(), -1, SQLITE_TRANSIENT);
-    if (sqlite3_step(st.s) != SQLITE_DONE) {
-        throw std::runtime_error("AudioFilesBase: savePosition failed: " +
-                                 std::string(sqlite3_errmsg(db)));
-    }
+    *impl_->db << "INSERT OR REPLACE INTO book_meta(key, value) VALUES(?, ?);" << metaKey
+               << std::to_string(seconds);
 }
 
 double AudioFilesBase::loadPosition(const std::string& key) const {
     std::lock_guard lk(impl_->mtx);
-    sqlite3* db = dbOrThrow(impl_->db);
+    if (!impl_->db)
+        throw std::runtime_error("AudioFilesBase: prepare() not called");
     std::string metaKey = "position:" + key;
-
-    Stmt st = prepareStmt(db, "SELECT value FROM book_meta WHERE key = ?;");
-    sqlite3_bind_text(st.s, 1, metaKey.c_str(), -1, SQLITE_TRANSIENT);
-    if (sqlite3_step(st.s) == SQLITE_ROW) {
-        const char* v = reinterpret_cast<const char*>(sqlite3_column_text(st.s, 0));
-        try {
-            return v ? std::stod(v) : 0.0;
-        } catch (...) {
-            return 0.0;
-        }
+    std::optional<std::string> value;
+    *impl_->db << "SELECT value FROM book_meta WHERE key = ?;" << metaKey >>
+        [&](std::optional<std::string> v) { value = std::move(v); };
+    if (!value.has_value())
+        return 0.0;
+    try {
+        return std::stod(*value);
+    } catch (...) {
+        return 0.0;
     }
-    return 0.0;
 }
 
 std::string AudioFilesBase::bookMeta(const std::string& key) const {
     std::lock_guard lk(impl_->mtx);
-    sqlite3* db = dbOrThrow(impl_->db);
-    Stmt st = prepareStmt(db, "SELECT value FROM book_meta WHERE key = ?;");
-    sqlite3_bind_text(st.s, 1, key.c_str(), -1, SQLITE_TRANSIENT);
-    if (sqlite3_step(st.s) == SQLITE_ROW) {
-        const char* v = reinterpret_cast<const char*>(sqlite3_column_text(st.s, 0));
-        return v ? std::string(v) : std::string{};
-    }
-    return {};
+    if (!impl_->db)
+        throw std::runtime_error("AudioFilesBase: prepare() not called");
+    std::string result;
+    *impl_->db << "SELECT value FROM book_meta WHERE key = ?;" << key >>
+        [&](std::string v) { result = std::move(v); };
+    return result;
 }
 
 void AudioFilesBase::setBookMeta(const std::string& key, const std::string& value) {
     std::lock_guard lk(impl_->mtx);
-    sqlite3* db = dbOrThrow(impl_->db);
-    Stmt st = prepareStmt(db, "INSERT OR REPLACE INTO book_meta(key, value) VALUES(?, ?);");
-    sqlite3_bind_text(st.s, 1, key.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(st.s, 2, value.c_str(), -1, SQLITE_TRANSIENT);
-    if (sqlite3_step(st.s) != SQLITE_DONE) {
-        throw std::runtime_error("AudioFilesBase: setBookMeta failed: " +
-                                 std::string(sqlite3_errmsg(db)));
-    }
+    if (!impl_->db)
+        throw std::runtime_error("AudioFilesBase: prepare() not called");
+    *impl_->db << "INSERT OR REPLACE INTO book_meta(key, value) VALUES(?, ?);" << key << value;
 }
 
 // ============================================================
