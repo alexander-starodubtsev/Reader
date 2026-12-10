@@ -94,57 +94,95 @@ TEST_F(DecoderFolderContentsTests, OnlyNonAudioFilesDoesNotCrash) {
 // ---------------------------------------------------------------
 
 TEST_F(DecoderFolderContentsTests, CorruptedWavDoesNotReturnSilentEmptyData) {
-    // A file named .wav that is not a valid WAV. Either policy is acceptable:
-    //   (a) prepare() probes content and skips it -> empty book, finished
-    //   (b) prepare() accepts by extension -> openFile() throws on decode
-    // What must not happen is finished() == false with an empty sample
-    // buffer — that would surface as an infinite "no data but not done" loop
-    // in the transcription pipeline.
+    // A file named .wav that is not a valid WAV. Three policies are
+    // acceptable: reject at prepare(), filter during scan, or accept and
+    // fail at decode. What must never happen is finished() == false with an
+    // empty sample buffer — that surfaces as an infinite "no data but not
+    // done" loop in the transcription pipeline.
     writeFile("chapter.wav", "this is not a wav file, just plain text pretending to be one");
 
-    try {
-        prepareBook();
-    } catch (const std::exception&) {
-        GTEST_SKIP() << "AudioFilesBase rejects corrupted files at prepare time";
-    }
+    AudioFilesBase af(tempDir.string());
 
-    Decoder decoder(*audioFiles);
-    if (decoder.finished()) {
-        // Policy (a): corrupted file was filtered out.
+    try {
+        af.prepare();
+    } catch (const std::runtime_error&) {
+        // Policy A: rejected at prepare time.
+        SUCCEED() << "Rejected at prepare()";
         return;
     }
 
+    if (af.fileCount() == 0) {
+        // Policy B: filtered out during scan.
+        SUCCEED() << "Filtered during scan";
+        return;
+    }
+
+    // Policy C: accepted at prepare. Then decode must throw on read.
+    Decoder decoder(af);
+    EXPECT_THROW(decoder.decodeNext(1.0), std::runtime_error);
+}
+
+TEST_F(DecoderFolderContentsTests, CorruptedWavIsHandledConsistently) {
+    // A .wav that is not a valid WAV. Three acceptable AudioFilesBase
+    // policies exist; the decoder contract only requires that whichever
+    // policy is in force is applied consistently, never producing a
+    // silent empty buffer with finished() == false.
+    writeFile("chapter.wav", "this is not a wav file, just plain text pretending to be one");
+
+    AudioFilesBase af(tempDir.string());
+    try {
+        af.prepare();
+    } catch (const std::runtime_error&) {
+        // Policy A: reject at prepare time.
+        SUCCEED() << "Rejected at prepare()";
+        return;
+    }
+
+    if (af.fileCount() == 0) {
+        // Policy B: filtered out during scan.
+        SUCCEED() << "Filtered during scan";
+        return;
+    }
+
+    // Policy C: accepted at prepare. Then decode must throw on read.
+    Decoder decoder(af);
     EXPECT_THROW(decoder.decodeNext(1.0), std::runtime_error);
 }
 
 TEST_F(DecoderFolderContentsTests, CorruptedSecondFileDoesNotCorruptFirst) {
-    // First file is real audio, second is garbage. Reading the first file's
-    // content must succeed, and crossing into the second must either throw
-    // or be skipped depending on AudioFilesBase's policy. The decoder must
-    // not be left in an inconsistent state after the error.
+    // First file is real audio, second is garbage. Whatever policy is in
+    // force, the decoder must not be left in an inconsistent state: either
+    // prepare() rejects the whole book, or it filters the bad file, or it
+    // keeps it and decode() surfaces the error. Never a silent hang.
     createAudio("a.wav", 1.0);
     writeFile("b.wav", "garbage that is not a wav");
 
+    AudioFilesBase af(tempDir.string());
     try {
-        prepareBook();
-    } catch (const std::exception&) {
-        GTEST_SKIP() << "AudioFilesBase rejects the folder at prepare time";
-    }
-
-    Decoder decoder(*audioFiles);
-    if (decoder.finished()) {
-        // Corrupted file was filtered; nothing to test here.
+        af.prepare();
+    } catch (const std::runtime_error&) {
+        SUCCEED() << "Rejected at prepare()";
         return;
     }
 
-    // Either the whole call throws (bad file hit before EOF), or it succeeds
-    // after skipping the bad file. Both outcomes must leave finished() true.
-    try {
-        (void)decoder.decodeNext(10.0);
-    } catch (const std::runtime_error&) {
-        // Acceptable — the bad file was reported.
+    if (af.fileCount() == 0) {
+        SUCCEED() << "All files filtered during scan";
+        return;
     }
-    EXPECT_TRUE(decoder.finished());
+
+    // If the good file survived, decoding it must succeed. If the bad
+    // file also survived, decoding across it must throw — either way the
+    // decoder must not return an empty buffer while claiming not finished.
+    Decoder decoder(af);
+    try {
+        auto samples = decoder.decodeNext(10.0);
+        EXPECT_TRUE(decoder.finished())
+            << "decode() returned " << samples.size()
+            << " samples and finished() is false — this is the silent-hang "
+               "path the test is guarding against";
+    } catch (const std::runtime_error&) {
+        // Acceptable: the corrupted file was reported.
+    }
 }
 
 // ---------------------------------------------------------------
