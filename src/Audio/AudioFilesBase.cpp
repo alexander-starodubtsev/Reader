@@ -303,48 +303,38 @@ bool AudioFilesBase::Impl::refreshLocked() {
     *db << "BEGIN IMMEDIATE;";
     try {
         // --- Удаляем записи о файлах, которых больше нет на диске ---
-        {
-            auto del = *db << "DELETE FROM files WHERE rel_path = ?;";
-            for (auto& kv : dbMap) {
-                if (!disk.count(kv.first)) {
-                    del << kv.first;
-                    del.execute();
-                }
-            }
-            if (dbMap.size() != disk.size())
+        for (auto& kv : dbMap) {
+            if (!disk.count(kv.first)) {
+                *db << "DELETE FROM files WHERE rel_path = ?;" << kv.first;
                 changed = true;
+            }
         }
 
         // --- Добавляем новые / обновляем изменённые ---
-        {
-            auto ins = *db << "INSERT INTO files(rel_path, idx, duration, sample_rate, channels,"
-                              " codec, bitrate, size, mtime, title)"
-                              " VALUES(?, 0, ?, ?, ?, ?, ?, ?, ?, ?);";
-            auto upd = *db << "UPDATE files SET duration=?, sample_rate=?, channels=?, codec=?,"
-                              " bitrate=?, size=?, mtime=?, title=? WHERE rel_path=?;";
+        for (auto& kv : disk) {
+            const std::string& rel = kv.first;
+            const DiskEntry& de = kv.second;
+            auto it = dbMap.find(rel);
+            bool isNew = (it == dbMap.end());
+            bool need = isNew || it->second.first != de.size || it->second.second != de.mtime;
+            if (!need)
+                continue;
 
-            for (auto& kv : disk) {
-                const std::string& rel = kv.first;
-                const DiskEntry& de = kv.second;
-                auto it = dbMap.find(rel);
-                bool need = (it == dbMap.end()) || it->second.first != de.size ||
-                            it->second.second != de.mtime;
-                if (!need)
-                    continue;
+            ProbeInfo pi = probeAudio((fs::path(bookDir) / rel).string());
 
-                ProbeInfo pi = probeAudio((fs::path(bookDir) / rel).string());
-
-                if (it == dbMap.end()) {
-                    ins << rel << pi.duration << pi.sampleRate << pi.channels << pi.codec
-                        << pi.bitrate << de.size << de.mtime << pi.title;
-                    ins.execute();
-                } else {
-                    upd << pi.duration << pi.sampleRate << pi.channels << pi.codec << pi.bitrate
-                        << de.size << de.mtime << pi.title << rel;
-                    upd.execute();
-                }
-                changed = true;
+            if (isNew) {
+                *db << "INSERT INTO files(rel_path, idx, duration, sample_rate, channels,"
+                       " codec, bitrate, size, mtime, title)"
+                       " VALUES(?, 0, ?, ?, ?, ?, ?, ?, ?, ?);"
+                    << rel << pi.duration << pi.sampleRate << pi.channels << pi.codec << pi.bitrate
+                    << de.size << de.mtime << pi.title;
+            } else {
+                *db << "UPDATE files SET duration=?, sample_rate=?, channels=?, codec=?,"
+                       " bitrate=?, size=?, mtime=?, title=? WHERE rel_path=?;"
+                    << pi.duration << pi.sampleRate << pi.channels << pi.codec << pi.bitrate
+                    << de.size << de.mtime << pi.title << rel;
             }
+            changed = true;
         }
 
         // --- Переназначаем idx по natural sort ---
@@ -357,10 +347,9 @@ bool AudioFilesBase::Impl::refreshLocked() {
                 return naturalCompare(a, b) < 0;
             });
 
-            auto upd = *db << "UPDATE files SET idx=? WHERE rel_path=?;";
             for (size_t k = 0; k < paths.size(); ++k) {
-                upd << static_cast<int>(k) << paths[k];
-                upd.execute();
+                *db << "UPDATE files SET idx=? WHERE rel_path=?;" << static_cast<int>(k)
+                    << paths[k];
             }
         }
 
