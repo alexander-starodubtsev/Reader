@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <filesystem>
+#include <stdexcept>
 
 #include <spdlog/spdlog.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
@@ -9,7 +10,7 @@
 
 /**
  * @namespace Logging
- * @brief Provides application logging initialization and configuration.
+ * @brief Provides application logging initialization and access.
  */
 
 /**
@@ -52,6 +53,35 @@
  * logger->error("An error occurred");
  * @endcode
  *
+ * @see Logging::Get()
+ * @see spdlog::logger
+ */
+
+/**
+ * @brief Retrieves the globally registered application logger.
+ *
+ * Returns the logger previously initialized by Logging::Init().
+ *
+ * This method provides convenient access to the application logger
+ * without requiring the shared pointer returned by Logging::Init()
+ * to be stored or passed between components.
+ *
+ * @return Shared pointer to the application logger.
+ *
+ * @throws std::runtime_error If the logger has not been initialized.
+ *         Call Logging::Init() before using this method.
+ *
+ * @note This function does not create or initialize a logger.
+ *       It only retrieves an existing registered logger.
+ *
+ * @code
+ * auto logger = Logging::Get();
+ *
+ * logger->info("Application started");
+ * logger->debug("Debug message");
+ * @endcode
+ *
+ * @see Logging::Init()
  * @see spdlog::logger
  */
 namespace Logging
@@ -102,6 +132,20 @@ namespace Logging
         // Register globally
         spdlog::register_logger(logger);
         spdlog::set_default_logger(logger);
+
+        return logger;
+    }
+
+    inline std::shared_ptr<spdlog::logger> Get()
+    {
+        auto logger = spdlog::get("app");
+
+        if (!logger)
+        {
+            throw std::runtime_error(
+                "Logger is not initialized. Call Logging::Init() first."
+            );
+        }
 
         return logger;
     }
