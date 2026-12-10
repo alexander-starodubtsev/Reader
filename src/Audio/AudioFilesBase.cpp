@@ -467,7 +467,15 @@ AudioFilesBase::AudioFilesBase(std::string bookDir) : impl_(std::make_unique<Imp
         throw std::runtime_error("AudioFilesBase: cannot resolve '" + bookDir +
                                  "': " + ec.message());
     }
-    impl_->bookDir = abs.lexically_normal().string();
+
+    std::string normalized = abs.lexically_normal().string();
+    // lexically_normal() preserves a trailing separator. Strip it so that
+    // bookDir() is canonical regardless of how the caller spelled the path
+    // ("/x", "/x/", "/x/./" all become "/x"). Preserve the root "/" case.
+    while (normalized.size() > 1 && (normalized.back() == '/' || normalized.back() == '\\')) {
+        normalized.pop_back();
+    }
+    impl_->bookDir = std::move(normalized);
     impl_->cacheDir = (fs::path(impl_->bookDir) / ".book_cache").string();
 }
 
