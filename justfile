@@ -88,6 +88,11 @@ check-format:
 lint: build
     find src include tests -type f \( -name '*.cpp' -o -name '*.cc' -o -name '*.cxx' \) -print0 2>/dev/null | xargs -0 clang-tidy -p build/debug
 
+# Automatically fix clang-tidy issues and format code
+fix: build
+    find src include tests -type f \( -name '*.cpp' -o -name '*.cc' -o -name '*.cxx' \) -print0 | xargs -0 -r clang-tidy -p build/debug --fix
+    just format
+
 # ==========================================
 # Quality checks
 # ==========================================
