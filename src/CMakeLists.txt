@@ -3,7 +3,6 @@ add_executable(Reader
 )
 
 add_subdirectory(Audio)
-add_subdirectory(Logging)
 
 target_include_directories(Reader PRIVATE
     ${PROJECT_SOURCE_DIR}/include
@@ -11,8 +10,6 @@ target_include_directories(Reader PRIVATE
 )
 
 target_link_libraries(Reader PRIVATE
-    #spdlog::spdlog
-    #SQLite3::SQLite3
+    spdlog::spdlog
     reader_audio
-    reader_logging
 )

@@ -11,6 +11,8 @@
 #include <iostream>
 #include <string>
 
+#include "reader/Logging/logging.hpp"
+
 namespace {
 
 // Whisper обучен на окне 30 секунд — режем книгу именно так.
@@ -32,6 +34,10 @@ int main() {
     const std::string modelPath{"external/whisper.cpp/models/ggml-tiny.bin"};
 
     try {
+        // ---- подготовка для логирования ----
+        Logging::Init();
+        spdlog::info("Application started");
+
         // ---- Подготовка БД (быстро при повторных запусках — только diff) ----
         AudioFilesBase bd(bookDir);
         bd.prepare();

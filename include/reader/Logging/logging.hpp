@@ -7,6 +7,53 @@
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/sinks/rotating_file_sink.h>
 
+/**
+ * @namespace Logging
+ * @brief Provides application logging initialization and configuration.
+ */
+
+/**
+ * @brief Initializes and configures the application logger.
+ *
+ * Creates a logger with console and rotating file output.
+ *
+ * The log directory is created automatically if it does not exist.
+ *
+ * Logger configuration:
+ * - Console output with colored log levels.
+ * - File output to `logs/app.log`.
+ * - Maximum log file size: 5 MB.
+ * - Maximum number of rotated files: 5.
+ * - Default logging level: debug.
+ * - Automatic flushing on warning and error messages.
+ *
+ * Log messages include the timestamp, log level, thread ID,
+ * logger name, and message content.
+ *
+ * The created logger is registered globally and set as the
+ * default logger. It can be used either through the returned
+ * shared pointer or through the global spdlog interface.
+ *
+ * @return Shared pointer to the initialized logger.
+ *
+ * @note Call this function once during application startup,
+ *       before writing log messages.
+ *
+ * @throws std::filesystem::filesystem_error If the log directory
+ *         cannot be created.
+ * @throws spdlog::spdlog_ex If logger initialization fails.
+ *
+ * @code
+ * auto logger = Logging::Init();
+ *
+ * logger->info("Application started");
+ * logger->debug("Debug message");
+ * logger->warn("Warning message");
+ * logger->error("An error occurred");
+ * @endcode
+ *
+ * @see spdlog::logger
+ */
 namespace Logging
 {
     inline std::shared_ptr<spdlog::logger> Init()
