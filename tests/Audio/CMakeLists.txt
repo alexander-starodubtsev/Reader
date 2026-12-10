@@ -10,6 +10,18 @@ add_executable(AudioTests
     Decoder/DecoderSafetyTests.cpp
     Decoder/DecoderSeekTests.cpp
     Decoder/DecoderFolderContentsTests.cpp
+
+    FileBase/AudioFilesBaseConstructionTests.cpp
+    FileBase/AudioFilesBaseLifecycleTests.cpp
+    FileBase/AudioFilesBaseMetadataTests.cpp
+    FileBase/AudioFilesBaseRefreshTests.cpp
+    FileBase/AudioFilesBaseErrorHandlingTests.cpp
+    FileBase/AudioFilesBaseLocateByTimeTests.cpp
+    FileBase/AudioFilesBasePrepareTests.cpp
+    FileBase/AudioFilesBaseScanningTests.cpp
+    FileBase/AudioFilesBaseFieldVerificationTests.cpp
+    FileBase/AudioFilesBaseMetadataEdgeTests.cpp
+    FileBase/AudioFilesBaseQueryTests.cpp
 )
 
 target_link_libraries(AudioTests PRIVATE
