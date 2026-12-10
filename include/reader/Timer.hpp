@@ -4,12 +4,42 @@
 #include <iostream>
 #include <string>
 
+/**
+ * @brief A simple utility for measuring and printing elapsed time.
+ *
+ * Measures the time elapsed since construction or the previous measurement.
+ * Results are printed to the standard output.
+ *
+ * @code
+ * ScopedTimer timer;
+ *
+ * // Perform some operation
+ *
+ * timer("Operation completed");
+ *
+ * // Measure another operation
+ * timer("Second operation completed");
+ * @endcode
+ */
 class ScopedTimer {
   public:
     using Clock = std::chrono::steady_clock;
 
+    /**
+     * @brief Creates a timer and starts measuring time.
+     */
     ScopedTimer() : start_(Clock::now()) {}
 
+    /**
+     * @brief Prints the elapsed time and restarts the timer.
+     *
+     * @param name Description of the measured operation.
+     *
+     * @code
+     * ScopedTimer timer;
+     * timer("Audio decoding");
+     * @endcode
+     */
     void operator()(const std::string& name) {
         auto end = Clock::now();
         auto elapsed = end - start_;
