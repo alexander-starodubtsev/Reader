@@ -115,3 +115,15 @@ TEST_F(AudioFilesBaseQueryTests, AbsoluteStartTimeOnEmptyBookIsZero) {
     EXPECT_DOUBLE_EQ(af.absoluteStartTime(0), 0.0);
     EXPECT_DOUBLE_EQ(af.absoluteStartTime(-1), 0.0);
 }
+
+TEST_F(AudioFilesBaseQueryTests, AbsoluteStartTimeNegativeIndexIsZero) {
+    // idx < negative matches no rows, SUM returns NULL, COALESCE turns it
+    // into 0.0. Documented behavior for a caller that forgot to check.
+    createAudio("a.wav", 1.0);
+    createAudio("b.wav", 1.0);
+    AudioFilesBase af(tempDir.string());
+    af.prepare();
+
+    EXPECT_DOUBLE_EQ(af.absoluteStartTime(-1), 0.0);
+    EXPECT_DOUBLE_EQ(af.absoluteStartTime(-1000), 0.0);
+}

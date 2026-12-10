@@ -22,6 +22,7 @@ add_executable(AudioTests
     FileBase/AudioFilesBaseFieldVerificationTests.cpp
     FileBase/AudioFilesBaseMetadataEdgeTests.cpp
     FileBase/AudioFilesBaseQueryTests.cpp
+    FileBase/AudioFilesBasePersistenceWorkflowTests.cpp
 )
 
 target_link_libraries(AudioTests PRIVATE

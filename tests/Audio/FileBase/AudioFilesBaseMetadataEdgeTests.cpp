@@ -69,3 +69,30 @@ TEST_F(AudioFilesBaseMetadataEdgeTests, SavePositionZeroIsDistinctFromUnset) {
     EXPECT_DOUBLE_EQ(af.loadPosition("listen"), 0.0);
     EXPECT_DOUBLE_EQ(af.loadPosition("other"), 0.0);
 }
+
+TEST_F(AudioFilesBaseMetadataEdgeTests, SqlInjectionPayloadIsStoredLiterally) {
+    // Values are bound as SQL parameters, so an injection-shaped string is
+    // just data. If this ever breaks, the table should not be dropped.
+    AudioFilesBase af(tempDir.string());
+    af.prepare();
+    af.setBookMeta("marker", "before");
+
+    const std::string payload = "x'); DROP TABLE files; --";
+    af.setBookMeta("payload", payload);
+
+    EXPECT_EQ(af.bookMeta("payload"), payload);
+    EXPECT_EQ(af.bookMeta("marker"), "before");
+    // Query still works — table was not dropped.
+    EXPECT_NO_THROW(af.fileCount());
+}
+
+TEST_F(AudioFilesBaseMetadataEdgeTests, EmptyKeyIsStoredAndRetrieved) {
+    // SQLite allows empty TEXT keys; the API does not reject them. Pin
+    // the behavior so a future "validate non-empty key" refactor is
+    // an intentional change, not a silent one.
+    AudioFilesBase af(tempDir.string());
+    af.prepare();
+
+    af.setBookMeta("", "value");
+    EXPECT_EQ(af.bookMeta(""), "value");
+}

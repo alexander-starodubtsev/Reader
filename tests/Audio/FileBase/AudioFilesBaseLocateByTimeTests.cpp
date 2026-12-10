@@ -140,3 +140,42 @@ TEST_F(AudioFilesBaseLocateByTimeTests, ExactBoundaryGoesToNextFile) {
     EXPECT_EQ(idx, 1);
     EXPECT_NEAR(off, 0.0, 0.02);
 }
+
+TEST_F(AudioFilesBaseLocateByTimeTests, NaNReturnsLastFile) {
+    // NaN <= 0.0 is false; NaN >= total is false; the loop's
+    // `absSeconds < acc + dur` is also false for every file, so the
+    // fall-through at the bottom returns the last file's full offset.
+    // This is not "correct" but it is the current behavior and it is
+    // deterministic. If the API later adds explicit validation, update
+    // this test accordingly.
+    createAudio("a.wav", 1.0);
+    createAudio("b.wav", 1.0);
+    AudioFilesBase af(tempDir.string());
+    af.prepare();
+
+    const auto [idx, off] = af.locateByTime(std::numeric_limits<double>::quiet_NaN());
+    EXPECT_EQ(idx, 1);
+    EXPECT_NEAR(off, 1.0, 0.05);
+}
+
+TEST_F(AudioFilesBaseLocateByTimeTests, PositiveInfinityClampsToLastFile) {
+    createAudio("a.wav", 1.0);
+    createAudio("b.wav", 1.0);
+    AudioFilesBase af(tempDir.string());
+    af.prepare();
+
+    const auto [idx, off] = af.locateByTime(std::numeric_limits<double>::infinity());
+    EXPECT_EQ(idx, 1);
+    EXPECT_NEAR(off, 1.0, 0.05);
+}
+
+TEST_F(AudioFilesBaseLocateByTimeTests, NegativeInfinityClampsToFirstFile) {
+    createAudio("a.wav", 1.0);
+    createAudio("b.wav", 1.0);
+    AudioFilesBase af(tempDir.string());
+    af.prepare();
+
+    const auto [idx, off] = af.locateByTime(-std::numeric_limits<double>::infinity());
+    EXPECT_EQ(idx, 0);
+    EXPECT_DOUBLE_EQ(off, 0.0);
+}

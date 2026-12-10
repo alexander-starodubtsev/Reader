@@ -123,3 +123,18 @@ TEST_F(AudioFilesBaseErrorHandlingTests, IsStaleOnUnpreparedInstanceIsTrue) {
     AudioFilesBase af(tempDir.string());
     EXPECT_TRUE(af.isStale());
 }
+
+TEST_F(AudioFilesBaseErrorHandlingTests, PrepareThrowsOnCorruptedDatabase) {
+    // A file at .book_cache/meta.db that is not a valid SQLite database
+    // must produce a runtime_error, not a crash or a silent empty book.
+    // The cache directory has to exist before prepare() opens the DB, so
+    // create it manually.
+    std::filesystem::create_directories(tempDir / ".book_cache");
+    std::ofstream out(tempDir / ".book_cache" / "meta.db", std::ios::binary);
+    ASSERT_TRUE(out.is_open());
+    out << "this is not an sqlite database";
+    out.close();
+
+    AudioFilesBase af(tempDir.string());
+    EXPECT_THROW(af.prepare(), std::runtime_error);
+}
