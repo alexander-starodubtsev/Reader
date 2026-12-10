@@ -1,4 +1,5 @@
 #include "reader/Audio/AudioTranscriber.hpp"
+#include "reader/Logging/logging.hpp"
 #include "whisper.h"
 #include <stdexcept>
 #include <thread>
@@ -8,6 +9,10 @@ class AudioTranscriber::Impl {
     whisper_context* ctx = nullptr;
 
     explicit Impl(const std::string& modelPath) {
+        auto logger = Logging::Get();
+
+        logger->info("Initializing Whisper model: path='{}'", modelPath);
+
         // Use modern parameters initialization to avoid deprecation warnings
         struct whisper_context_params cparams = whisper_context_default_params();
 
@@ -18,8 +23,12 @@ class AudioTranscriber::Impl {
         ctx = whisper_init_from_file_with_params(modelPath.c_str(), cparams);
 
         if (ctx == nullptr) {
+            logger->error("Failed to initialize Whisper model: path='{}'", modelPath);
+
             throw std::runtime_error("Failed to initialize Whisper model from: " + modelPath);
         }
+
+        logger->info("Whisper model initialized successfully");
     }
 
     ~Impl() {
@@ -63,6 +72,11 @@ std::string AudioTranscriber::transcribeSamples(const std::vector<float>& sample
     params.n_threads = std::min(4, (threads <= 0 ? 1 : threads));
 
     if (whisper_full(pImpl->ctx, params, samples.data(), (int)samples.size()) != 0) {
+        auto logger = Logging::Get();
+
+        logger->error("Whisper transcription failed: samples={}, sample_rate=16000",
+                      samples.size());
+
         throw std::runtime_error("Failed to process audio samples through Whisper.");
     }
 
