@@ -17,13 +17,8 @@ extern "C" {
 
 namespace AudioTest {
 
-inline void generateWav(
-    const std::filesystem::path& path,
-    double duration,
-    int sampleRate = 44100,
-    int channels = 1,
-    double frequency = 440.0
-) {
+inline void generateWav(const std::filesystem::path& path, double duration, int sampleRate = 44100,
+                        int channels = 1, double frequency = 440.0) {
     AVFormatContext* format = nullptr;
     AVCodecContext* codec = nullptr;
     AVStream* stream = nullptr;
@@ -45,9 +40,7 @@ inline void generateWav(
     };
 
     try {
-        avformat_alloc_output_context2(
-            &format, nullptr, "wav", path.string().c_str()
-        );
+        avformat_alloc_output_context2(&format, nullptr, "wav", path.string().c_str());
 
         if (!format)
             throw std::runtime_error("Cannot create WAV format");
@@ -118,8 +111,7 @@ inline void generateWav(
         if (rc < 0)
             throw std::runtime_error("Cannot allocate frame buffer");
 
-        const int64_t totalSamples =
-            static_cast<int64_t>(duration * sampleRate);
+        const int64_t totalSamples = static_cast<int64_t>(duration * sampleRate);
 
         int64_t generated = 0;
 
@@ -133,9 +125,7 @@ inline void generateWav(
                 if (result < 0)
                     throw std::runtime_error("Encoder receive failed");
 
-                av_packet_rescale_ts(
-                    packet, codec->time_base, stream->time_base
-                );
+                av_packet_rescale_ts(packet, codec->time_base, stream->time_base);
 
                 packet->stream_index = stream->index;
 
@@ -149,9 +139,7 @@ inline void generateWav(
         };
 
         while (generated < totalSamples) {
-            const int count = static_cast<int>(
-                std::min<int64_t>(1024, totalSamples - generated)
-            );
+            const int count = static_cast<int>(std::min<int64_t>(1024, totalSamples - generated));
 
             rc = av_frame_make_writable(frame);
 
@@ -161,18 +149,14 @@ inline void generateWav(
             frame->nb_samples = count;
             frame->pts = generated;
 
-            auto* samples =
-                reinterpret_cast<int16_t*>(frame->data[0]);
+            auto* samples = reinterpret_cast<int16_t*>(frame->data[0]);
 
             for (int i = 0; i < count; ++i) {
-                const double t =
-                    static_cast<double>(generated + i) / sampleRate;
+                const double t = static_cast<double>(generated + i) / sampleRate;
 
-                const double value =
-                    std::sin(2.0 * M_PI * frequency * t);
+                const double value = std::sin(2.0 * M_PI * frequency * t);
 
-                const int16_t sample =
-                    static_cast<int16_t>(value * 16000.0);
+                const int16_t sample = static_cast<int16_t>(value * 16000.0);
 
                 for (int ch = 0; ch < channels; ++ch) {
                     samples[i * channels + ch] = sample;
@@ -196,8 +180,7 @@ inline void generateWav(
 
         cleanup();
         return;
-    }
-    catch (...) {
+    } catch (...) {
         cleanup();
         throw;
     }

@@ -43,16 +43,12 @@ struct AudioTarget {
      *
      * @return AudioTarget configured for 16 kHz, mono, F32 audio.
      */
-    static AudioTarget whisper() {
-        return {16000, 1, SampleFormat::F32};
-    }
+    static AudioTarget whisper() { return {16000, 1, SampleFormat::F32}; }
 
     /**
      * @brief Creates an audio format suitable for playback.
      *
      * @return AudioTarget configured for 48 kHz, stereo, F32 audio.
      */
-    static AudioTarget playback() {
-        return {48000, 2, SampleFormat::F32};
-    }
+    static AudioTarget playback() { return {48000, 2, SampleFormat::F32}; }
 };
