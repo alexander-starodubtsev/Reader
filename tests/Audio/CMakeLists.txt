@@ -1,0 +1,11 @@
+add_executable(AudioTests
+    Decoder/DecoderBasicTests.cpp
+)
+
+target_link_libraries(AudioTests PRIVATE
+    TestCommon
+    reader_audio
+    GTest::gtest_main
+)
+
+gtest_discover_tests(AudioTests)
