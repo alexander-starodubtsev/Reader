@@ -1,9 +1,10 @@
 # Build
 ```bash
 cmake -S . -B build && \
-cmake --build build -j$(nproc) && \
-./build/AudioBookTranscriber
+cmake --build build -j$(nproc)
 ```
+Alternatively, run `just --list` to see all available build commands and configuration
+options for a more convenient build workflow.
 
 # Dependencies
 - CMake \>= 3.15
@@ -13,3 +14,4 @@ cmake --build build -j$(nproc) && \
 - FFmpeg (`libavformat`, `libavcodec`, `libswresample`, `libavutil`)
 - whisper.cpp
 - Whisper model: `ggml-tiny.bin`
+- sqlite_modern_cpp
