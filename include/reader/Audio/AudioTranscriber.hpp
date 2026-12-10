@@ -5,64 +5,61 @@
 #include <vector>
 
 /**
- * @brief Provides audio transcription using the Whisper speech recognition engine.
+ * @brief Provides audio transcription using the Whisper speech recognition model.
  *
- * AudioTranscriber initializes a Whisper model and uses it to convert
- * audio samples into text.
+ * The class processes audio samples and returns the recognized text.
+ * The Whisper model is initialized during object construction.
  *
- * The implementation uses the PImpl idiom to hide Whisper-specific
- * implementation details from the public interface.
+ * Uses the PImpl idiom to hide implementation details.
  */
 class AudioTranscriber {
   public:
     /**
-     * @brief Initializes the transcription engine.
+     * @brief Constructs an AudioTranscriber instance.
      *
-     * Loads the Whisper model from the specified file and prepares
-     * the transcription context.
+     * Initializes the Whisper model from the specified file.
      *
      * @param modelPath Path to the Whisper model file.
      *
-     * @throws std::runtime_error If the model cannot be loaded or
-     * the transcription context cannot be initialized.
+     * @throws std::runtime_error If the model initialization fails.
      */
     explicit AudioTranscriber(const std::string& modelPath);
 
     /**
-     * @brief Destroys the transcription engine and releases its resources.
+     * @brief Destroys the AudioTranscriber instance.
+     *
+     * Releases the resources allocated by the Whisper context.
      */
     ~AudioTranscriber();
 
     /**
-     * @brief Copy construction is disabled.
+     * @brief Copy constructor is disabled.
      */
     AudioTranscriber(const AudioTranscriber&) = delete;
 
     /**
-     * @brief Copy assignment is disabled.
+     * @brief Copy assignment operator is disabled.
      */
     AudioTranscriber& operator=(const AudioTranscriber&) = delete;
 
     /**
      * @brief Transcribes audio samples into text.
      *
-     * Processes the provided audio samples using the initialized Whisper
-     * model and returns the recognized text.
+     * Processes the provided audio samples using the Whisper model.
+     * Language detection is disabled, and Russian is used as the
+     * transcription language.
      *
-     * The transcription language is configured as Russian.
+     * @param samples Audio samples represented as floating-point values.
      *
-     * @param samples Audio samples represented as normalized floating-point
-     * values.
-     * @return Recognized text. Returns an empty string if the input is empty.
+     * @return Transcribed text. Returns an empty string if the input
+     *         contains no samples.
      *
-     * @throws std::runtime_error If the transcription process fails.
+     * @throws std::runtime_error If audio processing fails.
      */
     std::string transcribeSamples(const std::vector<float>& samples);
 
   private:
-    /// Forward declaration of the private implementation.
     class Impl;
 
-    /// Pointer to the private implementation.
     std::unique_ptr<Impl> pImpl;
 };

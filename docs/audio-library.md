@@ -1,230 +1,525 @@
-# Audio Library – Usage Guide
+# Audio Library Documentation
 
-## Overview
+## 1. Overview
 
-The Audio Library provides a high-level interface for audio decoding, caching, and
-speech-to-text transcription.
+This library provides tools for decoding audiobook audio files and converting speech into
+text using Whisper. It supports sequential audio decoding, audio navigation, and
+transcription of selected audio segments.
 
-It is designed to be integrated into other application components without requiring direct
-interaction with FFmpeg, SQLite, or Whisper APIs.
+## 2. Usage
 
-## Initialization
+### 2.1. Initialization
 
-The library consists of four main classes:
-
-- `AudioLibraryDatabase` – manages audio metadata and decoding state.
-- `AudioDecoder` – discovers, decodes, and caches audio files.
-- `AudioTranscriber` – provides speech-to-text functionality.
-- `AudioSegmentTranscriber` – retrieves and transcribes specific audio segments.
-
-### Example
+Before using the library, include the required header files:
 
 ```cpp
-#include "reader/audio/AudioDecoder.hpp"
-#include "reader/audio/AudioLibraryDatabase.hpp"
-#include "reader/audio/AudioSegmentTranscriber.hpp"
-#include "reader/audio/AudioTranscriber.hpp"
-
-// Initialize the database.
-AudioLibraryDatabase database("data/audio_library.db");
-
-// Initialize the audio decoder.
-AudioDecoder decoder("books/my-book", database);
-
-// Initialize the transcription engine.
-AudioTranscriber transcriber("models/ggml-base.bin");
-
-// Initialize the segment transcriber.
-AudioSegmentTranscriber segmentTranscriber(
-    "books/my-book",
-    transcriber,
-    database
-);
+#include <reader/Audio/AudioFilesBase.hpp>
+#include <reader/Audio/AudioTarget.hpp>
+#include <reader/Audio/AudioTranscriber.hpp>
+#include <reader/Audio/Decoder.hpp>
 ```
 
-## Audio Preparation and Decoding
+The library requires an audiobook directory containing supported audio files.
 
-Before requesting transcription, the audio book must be registered and its files must be
-processed.
+To initialize the library, create an `AudioFilesBase` instance and call `prepare()`.
 
-Call `prepare()` to scan the directory and synchronize its contents with the database.
+Then create a `Decoder` instance to access the audiobook audio.
 
 ```cpp
-decoder.prepare();
+const std::string bookDir = "books/my-book";
+
+AudioFilesBase database(bookDir);
+database.prepare();
+
+Decoder decoder(database);
 ```
 
-Decode all available audio files:
+The decoder uses `AudioTarget::whisper()` by default, which provides audio in the format
+required by Whisper.
+
+To initialize the transcription component, provide the path to a Whisper model:
 
 ```cpp
-decoder.decodeAll();
+const std::string modelPath =
+    "external/whisper.cpp/models/ggml-tiny.bin";
+
+AudioTranscriber transcriber(modelPath);
 ```
 
-Alternatively, decode files individually:
+The `AudioTranscriber` loads the specified model during initialization.
+
+### 2.2. Audio Decoding
+
+The `Decoder` class provides methods for reading audio and navigating through an
+audiobook.
+
+Audio is returned as a `std::vector<float>` containing samples in the configured target
+format.
+
+Sequential Decoding
+
+Use `decodeNext()` to retrieve the next portion of audio.
+
+The method accepts the requested duration in seconds.
 
 ```cpp
-while (decoder.decodeNext()) {
-    // One audio file has been decoded.
+auto samples = decoder.decodeNext(10.0);
+```
+
+This example retrieves the next 10 seconds of audio.
+
+To process the entire audiobook sequentially:
+
+```cpp
+while (!decoder.finished()) {
+    auto samples = decoder.decodeNext(10.0);
+
+    if (samples.empty()) {
+        break;
+    }
+
+    // Process audio samples.
 }
 ```
 
-`decodeNext()` returns:
+The decoder automatically switches to the next audio file when the current file reaches
+its end.
 
-- `true` if the next audio file was successfully decoded.
-- `false` if all audio files have been processed.
+If less audio remains than requested, the returned vector contains only the remaining
+samples.
 
-### Decoding Progress
+Seeking
 
-The decoder provides several methods for monitoring progress.
+The decoder supports both absolute and relative positioning.
 
-cpp
+To move to a specific position in the audiobook, use `seekTo()`:
 
 ```cpp
-size_t total = decoder.totalFiles();
-size_t decoded = decoder.decodedFilesCount();
-
-int64_t samples = decoder.decodedSamples();
-double seconds = decoder.decodedSeconds();
-
-bool complete = decoder.isComplete();
+decoder.seekTo(120.0);
 ```
 
-| Method                | Description                                     |
-| --------------------- | ----------------------------------------------- |
-| `totalFiles()`        | Total number of audio files                     |
-| `decodedFilesCount()` | Number of processed files                       |
-| `decodedSamples()`    | Total number of decoded samples                 |
-| `decodedSeconds()`    | Total decoded duration in seconds               |
-| `isComplete()`        | Indicates whether all files have been processed |
+This moves the decoder to 120 seconds from the beginning of the audiobook.
 
-## Audio Transcription
-
-Use `AudioSegmentTranscriber::transcribe()` to transcribe a specific audio segment.
+To move forward or backward relative to the current position:
 
 ```cpp
-TranscribeResult result = segmentTranscriber.transcribe(
-    30.0,  // Start position in seconds
-    15.0   // Segment duration in seconds
+decoder.jump_forward(30.0);
+decoder.jump_back(15.0);
+```
+
+Both relative positioning methods accept an optional `exact` parameter.
+
+```cpp
+decoder.seekTo(120.0, true);
+decoder.seekTo(120.0, false);
+```
+
+- `true` enables exact seeking. The decoder discards samples until the requested position
+is reached.
+- `false` enables faster seeking to a nearby keyframe. The resulting position may differ
+from the requested position.
+
+Exact seeking is recommended when accurate audio positioning is required. Fast seeking is
+suitable when approximate positioning is sufficient.
+
+Resetting the Decoder
+
+To return to the beginning of the audiobook:
+
+```cpp
+decoder.reset();
+```
+
+Retrieving Playback Information
+
+The decoder provides methods for retrieving its current state.
+
+```cpp
+double position = decoder.getPosition();
+double duration = decoder.totalTime();
+
+bool finished = decoder.finished();
+```
+
+- `getPosition()` returns the current absolute position in seconds.
+- `totalTime()` returns the total audiobook duration in seconds.
+- `finished()` indicates whether the end of the audiobook has been reached.
+
+To retrieve the current file index and the position within that file:
+
+```cpp
+auto [fileIndex, offset] = decoder.currentFilePos();
+```
+
+The returned pair contains:
+
+- `fileIndex` — index of the current audio file.
+- `offset` — position within the current file in seconds.
+
+If no file has been opened yet, the file index is `-1`.
+
+### 2.3. Audio Transcription
+
+The `AudioTranscriber` class provides speech recognition using Whisper.
+
+It accepts audio samples in `float32` format and returns the recognized text as a
+`std::string`.
+
+Initialization
+
+Create an `AudioTranscriber` instance by providing the path to a Whisper model.
+
+```cpp
+AudioTranscriber transcriber(
+    "external/whisper.cpp/models/ggml-tiny.bin"
 );
 ```
 
-The example requests transcription of the audio between 30 and 45 seconds.
+Transcribing Audio Samples
 
-### Processing the Result
-
-Always check the transcription status before accessing the result.
+Use `transcribeSamples()` to transcribe audio data.
 
 ```cpp
-switch (result.status) {
-    case TranscribeStatus::Success:
-        std::cout << result.text << '\n';
-        break;
+std::vector<float> samples = decoder.decodeNext(10.0);
 
-    case TranscribeStatus::NotDecoded:
-        std::cout << "Audio is not decoded yet.\n";
-        break;
+std::string text = transcriber.transcribeSamples(samples);
 
-    case TranscribeStatus::OutOfBounds:
-        std::cout << "Requested segment is outside the book duration.\n";
-        break;
+std::cout << text << std::endl;
+```
 
-    case TranscribeStatus::BookNotFound:
-        std::cout << "Audio book has not been registered.\n";
+The method processes the provided audio samples and returns the recognized text.
+
+An empty input vector produces an empty string.
+
+Transcribing Selected Audio Segments
+
+The decoder and transcriber can be used together to transcribe specific parts of an
+audiobook.
+
+For example, to transcribe a segment starting at 120 seconds:
+
+```cpp
+decoder.seekTo(120.0);
+
+auto samples = decoder.decodeNext(30.0);
+
+std::string text = transcriber.transcribeSamples(samples);
+
+std::cout << text << std::endl;
+```
+
+This example retrieves 30 seconds of audio starting at the specified position and sends it
+to Whisper.
+
+Processing Long Audio Files
+
+For longer recordings, audio can be processed in smaller chunks.
+
+A 30-second chunk size is a suitable choice for Whisper processing.
+
+```cpp
+constexpr double chunkDuration = 30.0;
+
+while (!decoder.finished()) {
+    auto samples = decoder.decodeNext(chunkDuration);
+
+    if (samples.empty()) {
         break;
+    }
+
+    std::string text = transcriber.transcribeSamples(samples);
+
+    std::cout << text << std::endl;
 }
 ```
 
-### Transcription Result
+Each chunk is decoded and transcribed independently.
 
-`TranscribeResult` contains the following fields:
+### 2.4. Complete Examples
 
-| Field              | Description                                   |
-| ------------------ | --------------------------------------------- |
-| `status`           | Transcription result status                   |
-| `text`             | Recognized text                               |
-| `decodedSeconds`   | Total duration of decoded audio               |
-| `bookFullyDecoded` | Indicates whether all files have been decoded |
+Example 1: Audio Playback
 
-## Incremental Processing
-
-The library supports transcription while audio decoding is still in progress.
-
-This allows an application to process available audio without waiting for the entire book
-to be decoded.
-
-Example:
+The following example demonstrates sequential audio decoding and basic navigation.
 
 ```cpp
-double position = 0.0;
-constexpr double chunkDuration = 15.0;
+#include <reader/Audio/AudioFilesBase.hpp>
+#include <reader/Audio/AudioTarget.hpp>
+#include <reader/Audio/Decoder.hpp>
 
-while (true) {
-    TranscribeResult result = segmentTranscriber.transcribe(
-        position,
-        chunkDuration
+#include <iostream>
+#include <vector>
+
+int main() {
+    AudioFilesBase database("books/my-book");
+    database.prepare();
+
+    Decoder decoder(database, AudioTarget::playback());
+
+    // Decode the next 10 seconds.
+    std::vector<float> samples = decoder.decodeNext(10.0);
+
+    std::cout << "Current position: "
+              << decoder.getPosition() << " seconds\n";
+
+    // Move forward by 30 seconds.
+    decoder.jump_forward(30.0);
+
+    // Decode another 10 seconds.
+    samples = decoder.decodeNext(10.0);
+
+    // Return to the beginning.
+    decoder.reset();
+
+    return 0;
+}
+```
+
+This example uses `AudioTarget::playback()`, which configures the decoder for 48 kHz
+stereo audio.
+
+The returned samples can be passed to an external audio playback system.
+
+Example 2: Audiobook Transcription
+
+The following example demonstrates how to transcribe an audiobook in 30-second chunks.
+
+```cpp
+#include <reader/Audio/AudioFilesBase.hpp>
+#include <reader/Audio/AudioTarget.hpp>
+#include <reader/Audio/AudioTranscriber.hpp>
+#include <reader/Audio/Decoder.hpp>
+
+#include <iostream>
+#include <string>
+
+int main() {
+    const std::string bookDir = "books/my-book";
+    const std::string modelPath =
+        "external/whisper.cpp/models/ggml-tiny.bin";
+
+    AudioFilesBase database(bookDir);
+    database.prepare();
+
+    AudioTranscriber transcriber(modelPath);
+    Decoder decoder(database, AudioTarget::whisper());
+
+    constexpr double chunkDuration = 30.0;
+
+    while (!decoder.finished()) {
+        auto samples = decoder.decodeNext(chunkDuration);
+
+        if (samples.empty()) {
+            break;
+        }
+
+        std::string text = transcriber.transcribeSamples(samples);
+
+        std::cout << text << std::endl;
+    }
+
+    return 0;
+}
+```
+
+Example 3: Resuming Transcription
+
+The decoder can be positioned at a previously saved location, allowing transcription to
+continue without processing the audiobook from the beginning.
+
+```cpp
+AudioFilesBase database("books/my-book");
+database.prepare();
+
+AudioTranscriber transcriber("models/ggml-tiny.bin");
+Decoder decoder(database, AudioTarget::whisper());
+
+// Restore the previous transcription position.
+double resumePosition =
+    database.loadPosition(AudioFilesBase::kKeyTranscribe);
+
+decoder.seekTo(resumePosition);
+
+constexpr double chunkDuration = 30.0;
+
+while (!decoder.finished()) {
+    auto samples = decoder.decodeNext(chunkDuration);
+
+    if (samples.empty()) {
+        break;
+    }
+
+    std::string text = transcriber.transcribeSamples(samples);
+
+    std::cout << text << std::endl;
+
+    // Save the current position.
+    database.savePosition(
+        AudioFilesBase::kKeyTranscribe,
+        decoder.getPosition()
     );
-
-    if (result.status == TranscribeStatus::Success) {
-        std::cout << result.text << '\n';
-        position += chunkDuration;
-    }
-    else if (result.status == TranscribeStatus::NotDecoded) {
-        // Wait until more audio becomes available.
-    }
-    else if (result.status == TranscribeStatus::OutOfBounds) {
-        // End of the audio book.
-        break;
-    }
-    else {
-        // The audio book has not been registered.
-        break;
-    }
 }
 ```
 
-The application is responsible for scheduling retries when audio is not yet available.
+The transcription position is stored separately from the listening position.
 
-## Audio Format
+The example saves progress after every processed chunk. This allows transcription to
+resume from the last saved position after restarting the application.
 
-All decoded audio is converted to a common format before being cached.
+## 3. Class Reference
 
-| Parameter     | Value                     |
-| ------------- | ------------------------- |
-| Sample rate   | 16,000 Hz                 |
-| Channels      | Mono                      |
-| Sample format | 32-bit floating-point PCM |
+This section describes the public methods available in the main library components.
 
-## Important Notes
+### 3.1. Decoder
 
-- Call `prepare()` before calling `decodeNext()` or `decodeAll()`.
-- Call `prepare()` before requesting transcription.
-- The audio directory must contain supported audio files.
-- Transcription requires the requested audio segment to be decoded.
-- Existing valid cache files are reused automatically.
-- The transcription language is currently configured as Russian.
-- The Whisper model is configured to use GPU acceleration.
+The `Decoder` class is responsible for decoding audiobook audio and providing navigation
+functionality.
 
-## Error Handling
-
-The library reports operational failures through standard C++ exceptions.
-
-Wrap initialization and processing operations in `try/catch` blocks when appropriate.
-
-cpp
+Constructor
 
 ```cpp
-try {
-    decoder.prepare();
-    decoder.decodeAll();
-
-    TranscribeResult result =
-        segmentTranscriber.transcribe(0.0, 15.0);
-
-    if (result.status == TranscribeStatus::Success) {
-        std::cout << result.text << '\n';
-    }
-}
-catch (const std::exception& e) {
-    std::cerr << "Audio processing error: "
-              << e.what() << '\n';
-}
+Decoder(
+    AudioFilesBase& bd,
+    AudioTarget target = AudioTarget::whisper()
+);
 ```
+
+Creates a decoder associated with an audiobook.
+
+Parameters:
+
+- `bd` — initialized `AudioFilesBase` instance.
+- `target` — target audio format. Defaults to `AudioTarget::whisper()`.
+
+The referenced `AudioFilesBase` instance must remain valid throughout the lifetime of the
+decoder.
+
+Methods
+
+| Method                                            | Description                                                          |
+| ------------------------------------------------- | -------------------------------------------------------------------- |
+| `decodeNext(double seconds)`                      | Decodes the next requested number of seconds. Returns audio samples. |
+| `jump_forward(double seconds, bool exact = true)` | Moves forward relative to the current position.                      |
+| `jump_back(double seconds, bool exact = true)`    | Moves backward relative to the current position.                     |
+| `seekTo(double absSeconds, bool exact = true)`    | Moves to an absolute position in the audiobook.                      |
+| `reset()`                                         | Returns to the beginning of the audiobook.                           |
+| `finished()`                                      | Checks whether the end of the audiobook has been reached.            |
+| `getPosition()`                                   | Returns the current absolute position in seconds.                    |
+| `totalTime()`                                     | Returns the total audiobook duration in seconds.                     |
+| `currentFilePos()`                                | Returns the current file index and relative position.                |
+
+Destructor and Copying
+
+The decoder supports move construction and move assignment.
+
+Copy construction and copy assignment are disabled.
+
+### 3.2. AudioTranscriber
+
+The `AudioTranscriber` class provides speech recognition using Whisper.
+
+Constructor
+
+```cpp
+explicit AudioTranscriber(const std::string& modelPath);
+```
+
+Initializes the Whisper model.
+
+Parameters:
+
+- `modelPath` — path to the Whisper model file.
+
+Throws `std::runtime_error` if the model cannot be initialized.
+
+Methods
+
+| Method                                                 | Description                                                            |
+| ------------------------------------------------------ | ---------------------------------------------------------------------- |
+| `transcribeSamples(const std::vector<float>& samples)` | Transcribes audio samples and returns the recognized text as a string. |
+
+Destructor and Copying
+
+The class manages Whisper resources automatically.
+
+Copy construction and copy assignment are disabled.
+
+### 3.3. AudioTarget
+
+The `AudioTarget` structure defines the output audio format used by `Decoder`.
+
+It contains three parameters:
+
+| Parameter    | Description               |
+| ------------ | ------------------------- |
+| `sampleRate` | Audio sample rate in Hz.  |
+| `channels`   | Number of audio channels. |
+| `format`     | Audio sample format.      |
+
+Supported Sample Formats
+
+| Format | Description                          |
+| ------ | ------------------------------------ |
+| `F32`  | 32-bit floating-point audio samples. |
+| `S16`  | 16-bit signed integer audio samples. |
+
+The current `Decoder` implementation supports only `F32`.
+
+Predefined Configurations
+
+| Method                    | Sample Rate | Channels | Format |
+| ------------------------- | ----------- | -------- | ------ |
+| `AudioTarget::whisper()`  | 16000 Hz    | 1        | F32    |
+| `AudioTarget::playback()` | 48000 Hz    | 2        | F32    |
+
+Custom Configuration
+
+Custom audio formats can be created by specifying the required parameters.
+
+```cpp
+AudioTarget customTarget{
+    44100,
+    2,
+    AudioTarget::SampleFormat::F32
+};
+
+Decoder decoder(database, customTarget);
+```
+
+This example configures the decoder for 44.1 kHz stereo audio.
+
+The sample format must be `F32` when using the current decoder implementation.
+
+## 4. Thread Safety
+
+The library provides different thread-safety guarantees depending on the component.
+
+Decoder
+
+- A single `Decoder` instance is not thread-safe.
+- Each instance should be accessed from only one thread.
+- Multiple independent decoder instances can operate simultaneously.
+- Multiple decoders can share the same `AudioFilesBase` instance.
+
+AudioFilesBase
+
+- Public methods use internal synchronization.
+- Multiple decoder instances can safely access the same database object through its public
+interface.
+
+AudioTranscriber
+
+- Thread safety is not guaranteed.
+- Avoid calling methods on the same instance concurrently from multiple threads.
+
+For parallel processing, use separate instances where appropriate and ensure that shared
+resources are accessed safely.
+
+## 5. Dependencies
+
+The library uses the following external dependencies:
+
+| Library     | Purpose                                                 |
+| ----------- | ------------------------------------------------------- |
+| FFmpeg      | Audio decoding, format conversion, and resampling.      |
+| whisper.cpp | Speech recognition and transcription.                   |
+| SQLite      | Storage of audiobook metadata and progress information. |

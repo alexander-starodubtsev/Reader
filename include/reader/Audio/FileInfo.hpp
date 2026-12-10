@@ -3,24 +3,68 @@
 #include <cstdint>
 #include <string>
 
-// Метаданные одного аудиофайла книги.
+/**
+ * @brief Stores metadata associated with a single audiobook file.
+ *
+ * Contains file identification, location, ordering, duration,
+ * technical audio properties, file modification information,
+ * and optional metadata extracted from audio tags.
+ */
 struct FileInfo {
-    int64_t id = 0;        // первичный ключ в БД
-    std::string relPath;   // путь относительно папки книги
-    int index = 0;         // порядковый номер в книге (natural sort)
-    double duration = 0.0; // длительность в секундах
+    /**
+     * @brief Database primary key.
+     */
+    int64_t id = 0;
 
-    // Технические параметры (заполняются при prepare/refresh, Decoder их использует,
-    // чтобы не зондировать файл повторно).
+    /**
+     * @brief File path relative to the audiobook directory.
+     */
+    std::string relPath;
+
+    /**
+     * @brief File order index within the audiobook.
+     */
+    int index = 0;
+
+    /**
+     * @brief Audio file duration in seconds.
+     */
+    double duration = 0.0;
+
+    /**
+     * @brief Audio sample rate in Hz.
+     */
     int sampleRate = 0;
+
+    /**
+     * @brief Number of audio channels.
+     */
     int channels = 0;
-    std::string codec;   // "mp3", "aac", "flac", "opus", ...
-    int64_t bitrate = 0; // бит/с
 
-    // Для проверки актуальности записи (файл перекодировали / заменили).
-    int64_t size = 0;  // байт
-    int64_t mtime = 0; // unix time
+    /**
+     * @brief Audio codec name.
+     *
+     * Examples include MP3, AAC, FLAC, and Opus.
+     */
+    std::string codec;
 
-    // Метаданные из тегов, если есть.
+    /**
+     * @brief Audio bitrate in bits per second.
+     */
+    int64_t bitrate = 0;
+
+    /**
+     * @brief File size in bytes.
+     */
+    int64_t size = 0;
+
+    /**
+     * @brief File modification timestamp in Unix time.
+     */
+    int64_t mtime = 0;
+
+    /**
+     * @brief Audio title extracted from file metadata, if available.
+     */
     std::string title;
 };
