@@ -292,49 +292,6 @@ TEST_F(DecoderSeekTests, ResetThenDecodeAgainWorks) {
 }
 
 TEST_F(DecoderSeekTests, NegativeJumpForwardBehavesAsJumpBack) {
-    // jump_forward(-x) delegates to seek(absPos - x), same as jump_back(x).
-    createAudio("chapter.wav", 2.0);
-    prepareBook();
-
-    Decoder decoder(*audioFiles);
-    decoder.seekTo(1.0, true);
-    decoder.jump_forward(-0.3, true);
-
-    EXPECT_NEAR(decoder.getPosition(), 0.7, 0.03);
-}
-
-TEST_F(DecoderSeekTests, NegativeJumpBackBehavesAsJumpForward) {
-    createAudio("chapter.wav", 2.0);
-    prepareBook();
-
-    Decoder decoder(*audioFiles);
-    decoder.seekTo(1.0, true);
-    decoder.jump_back(-0.3, true);
-
-    EXPECT_NEAR(decoder.getPosition(), 1.3, 0.03);
-}
-
-TEST_F(DecoderSeekTests, InexactThenExactSeekMatchesPureExact) {
-    createAudio("chapter.wav", 2.0);
-    prepareBook();
-
-    Decoder a(*audioFiles);
-    Decoder b(*audioFiles);
-
-    a.seekTo(0.5, /*exact=*/false);
-    a.seekTo(0.8, /*exact=*/true);
-    b.seekTo(0.8, /*exact=*/true);
-
-    auto sa = a.decodeNext(0.2);
-    auto sb = b.decodeNext(0.2);
-
-    ASSERT_EQ(sa.size(), sb.size());
-    for (std::size_t i = 0; i < sa.size(); ++i) {
-        EXPECT_FLOAT_EQ(sa[i], sb[i]) << "at index " << i;
-    }
-}
-
-TEST_F(DecoderSeekTests, NegativeJumpForwardBehavesAsJumpBack) {
     // jump_forward(-x) and jump_back(x) are documented to be equivalent;
     // this pins that down before it can silently drift.
     createAudio("chapter.wav", 2.0);

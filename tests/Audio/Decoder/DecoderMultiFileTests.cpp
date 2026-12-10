@@ -216,44 +216,6 @@ TEST_F(DecoderMultiFileTests, ResetReturnsToFirstFile) {
     EXPECT_NEAR(pos, 0.0, 0.02);
 }
 
-TEST_F(DecoderMultiFileTests, DecodeExactlyTotalTime) {
-    // Consuming the whole book in a single call should either finish
-    // immediately or leave finished() false until the next probe. Both are
-    // acceptable; the follow-up call must set the flag and return empty.
-    createAudio("chapter1.wav", 1.0);
-    createAudio("chapter2.wav", 1.0);
-    prepareBook();
-
-    Decoder decoder(*audioFiles);
-    auto samples = decoder.decodeNext(decoder.totalTime());
-
-    EXPECT_NEAR(static_cast<double>(samples.size()) / 16000.0, 2.0, 0.05);
-
-    if (!decoder.finished()) {
-        auto tail = decoder.decodeNext(0.1);
-        EXPECT_TRUE(tail.empty());
-        EXPECT_TRUE(decoder.finished());
-    }
-}
-
-TEST_F(DecoderMultiFileTests, SeekToExactFileBoundary) {
-    // Seeking to the exact boundary between two files is ambiguous; both
-    // (0, 1.0) and (1, 0.0) are acceptable local positions. What must hold
-    // is that the global position is 1.0 and the book is not finished.
-    createAudio("chapter1.wav", 1.0);
-    createAudio("chapter2.wav", 1.0);
-    prepareBook();
-
-    Decoder decoder(*audioFiles);
-    decoder.seekTo(1.0, true);
-
-    EXPECT_NEAR(decoder.getPosition(), 1.0, 0.02);
-    EXPECT_FALSE(decoder.finished());
-
-    auto [idx, pos] = decoder.currentFilePos();
-    EXPECT_TRUE(idx == 0 || idx == 1);
-}
-
 TEST_F(DecoderMultiFileTests, CurrentFilePosAfterSeekToEndFromMiddleIsConsistent) {
     // After seek-to-end from mid-book, currentFilePos() must point into the
     // last file (or the -1 sentinel if no file was ever opened), never

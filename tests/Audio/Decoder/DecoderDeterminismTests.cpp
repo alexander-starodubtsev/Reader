@@ -93,26 +93,6 @@ TEST_F(DecoderDeterminismTests, SeekToSamePositionTwiceIsIdempotent) {
 }
 
 TEST_F(DecoderDeterminismTests, TwoDecodersOnSameBookAreIndependent) {
-    createAudio("chapter.wav", 1.0);
-    prepareBook();
-
-    Decoder a(*audioFiles);
-    Decoder b(*audioFiles);
-
-    a.decodeNext(0.5);
-    b.decodeNext(0.3);
-
-    // Interleaved calls on independent decoders must not affect each other.
-    auto sa = a.decodeNext(0.2);
-    auto sb = b.decodeNext(0.2);
-
-    EXPECT_NEAR(static_cast<double>(sa.size()), 3200.0, 50.0);
-    EXPECT_NEAR(static_cast<double>(sb.size()), 3200.0, 50.0);
-    EXPECT_NEAR(a.getPosition(), 0.7, 0.02);
-    EXPECT_NEAR(b.getPosition(), 0.5, 0.02);
-}
-
-TEST_F(DecoderDeterminismTests, TwoDecodersOnSameBookAreIndependent) {
     // The background transcription pass and an on-demand playback buffer
     // both construct their own Decoder over the same AudioFilesBase. Each
     // decoder must own its position and pending state independently.
