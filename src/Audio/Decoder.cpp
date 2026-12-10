@@ -272,6 +272,10 @@ struct Decoder::Impl {
     // ---------- seek ----------
 
     void seek(double absTarget, bool exact) {
+        if (!std::isfinite(absTarget)) {
+            throw std::runtime_error("Decoder: seek target must be finite");
+        }
+
         if (absTarget <= 0.0)
             absTarget = 0.0;
         if (absTarget >= totalTime_) {
@@ -373,6 +377,10 @@ struct Decoder::Impl {
     // ---------- декодирование ----------
 
     std::vector<float> decode(double seconds) {
+        if (!std::isfinite(seconds)) {
+            throw std::runtime_error("Decoder: seconds must be finite");
+        }
+
         if (seconds < 0.0) {
             throw std::runtime_error("Decoder: negative seconds");
         }
