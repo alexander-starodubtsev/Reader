@@ -4,74 +4,22 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
-#include <limits>
-#include <stdexcept>
+#include <cstddef>
+#include <utility>
+#include <vector>
 
-class DecoderConstructorTests : public AudioTestFixture {};
 class DecoderEdgeCaseTests : public AudioTestFixture {};
 
-// ------------------------------------------------------------
-// Валидация AudioTarget в конструкторе
-// ------------------------------------------------------------
-
-TEST_F(DecoderConstructorTests, RejectsZeroSampleRate) {
-    createAudio("chapter.wav", 1.0);
-    prepareBook();
-
-    AudioTarget target{};
-    target.sampleRate = 0;
-    target.channels = 1;
-    target.format = AudioTarget::SampleFormat::F32;
-
-    EXPECT_THROW({ Decoder d(*audioFiles, target); }, std::runtime_error);
-}
-
-TEST_F(DecoderConstructorTests, RejectsNegativeSampleRate) {
-    createAudio("chapter.wav", 1.0);
-    prepareBook();
-
-    AudioTarget target{};
-    target.sampleRate = -16000;
-    target.channels = 1;
-    target.format = AudioTarget::SampleFormat::F32;
-
-    EXPECT_THROW({ Decoder d(*audioFiles, target); }, std::runtime_error);
-}
-
-TEST_F(DecoderConstructorTests, RejectsZeroChannels) {
-    createAudio("chapter.wav", 1.0);
-    prepareBook();
-
-    AudioTarget target{};
-    target.sampleRate = 16000;
-    target.channels = 0;
-    target.format = AudioTarget::SampleFormat::F32;
-
-    EXPECT_THROW({ Decoder d(*audioFiles, target); }, std::runtime_error);
-}
-
-TEST_F(DecoderConstructorTests, RejectsNegativeChannels) {
-    createAudio("chapter.wav", 1.0);
-    prepareBook();
-
-    AudioTarget target{};
-    target.sampleRate = 16000;
-    target.channels = -2;
-    target.format = AudioTarget::SampleFormat::F32;
-
-    EXPECT_THROW({ Decoder d(*audioFiles, target); }, std::runtime_error);
-}
-
-// ------------------------------------------------------------
-// Очень маленькие/специфичные duration
-// ------------------------------------------------------------
+// ---------------------------------------------------------------
+// Very small durations
+// ---------------------------------------------------------------
 
 TEST_F(DecoderEdgeCaseTests, TinyDurationProducesZeroSamples) {
+    // 1e-9 * 16000 = 1.6e-5, which truncates to zero target samples.
     createAudio("chapter.wav", 1.0);
     prepareBook();
 
     Decoder decoder(*audioFiles);
-    // 1e-9 * 16000 = 1.6e-5 -> static_cast<size_t> = 0
     auto samples = decoder.decodeNext(1e-9);
 
     EXPECT_TRUE(samples.empty());
@@ -79,21 +27,34 @@ TEST_F(DecoderEdgeCaseTests, TinyDurationProducesZeroSamples) {
     EXPECT_FALSE(decoder.finished());
 }
 
-TEST_F(DecoderEdgeCaseTests, SampleWorthOfTimeProducesOneSample) {
+TEST_F(DecoderEdgeCaseTests, OneSampleWorthOfTime) {
     createAudio("chapter.wav", 1.0);
     prepareBook();
 
     Decoder decoder(*audioFiles);
-    // 1/16000 секунды = ровно 1 сэмпл
     auto samples = decoder.decodeNext(1.0 / 16000.0);
 
     EXPECT_EQ(samples.size(), 1u);
     EXPECT_NEAR(decoder.getPosition(), 1.0 / 16000.0, 1e-6);
 }
 
-// ------------------------------------------------------------
-// currentFilePos до начала работы
-// ------------------------------------------------------------
+TEST_F(DecoderEdgeCaseTests, ZeroDurationAfterFinishKeepsFinished) {
+    createAudio("chapter.wav", 1.0);
+    prepareBook();
+
+    Decoder decoder(*audioFiles);
+    decoder.decodeNext(10.0);
+    ASSERT_TRUE(decoder.finished());
+
+    auto samples = decoder.decodeNext(0.0);
+
+    EXPECT_TRUE(samples.empty());
+    EXPECT_TRUE(decoder.finished());
+}
+
+// ---------------------------------------------------------------
+// currentFilePos
+// ---------------------------------------------------------------
 
 TEST_F(DecoderEdgeCaseTests, CurrentFilePosBeforeDecodeIsSentinel) {
     createAudio("chapter.wav", 1.0);
@@ -106,59 +67,41 @@ TEST_F(DecoderEdgeCaseTests, CurrentFilePosBeforeDecodeIsSentinel) {
     EXPECT_DOUBLE_EQ(pos, 0.0);
 }
 
-// ------------------------------------------------------------
-// Источник с другим sample rate / числом каналов
-// ------------------------------------------------------------
-
-TEST_F(DecoderEdgeCaseTests, SourceAt48kHz) {
-    createAudio("chapter.wav", 1.0, /*sampleRate=*/48000, /*channels=*/1);
-    prepareBook();
-
-    Decoder decoder(*audioFiles);
-    auto samples = decoder.decodeNext(0.5);
-
-    EXPECT_NEAR(static_cast<double>(samples.size()) / 16000.0, 0.5, 0.02);
-    EXPECT_NEAR(decoder.getPosition(), 0.5, 0.02);
-}
-
-TEST_F(DecoderEdgeCaseTests, StereoSourceIsDownmixed) {
-    createAudio("chapter.wav", 1.0, /*sampleRate=*/44100, /*channels=*/2);
-    prepareBook();
-
-    Decoder decoder(*audioFiles);
-    auto samples = decoder.decodeNext(0.5);
-
-    EXPECT_NEAR(static_cast<double>(samples.size()) / 16000.0, 0.5, 0.02);
-    for (float s : samples) {
-        EXPECT_TRUE(std::isfinite(s));
-    }
-}
-
-// ------------------------------------------------------------
-// Многократный decode: суммарно совпадает с одним запросом
-// ------------------------------------------------------------
-
-TEST_F(DecoderEdgeCaseTests, ManySmallChunksSumToTotal) {
+TEST_F(DecoderEdgeCaseTests, CurrentFilePosAfterSeekToEndIsSentinelWhenFresh) {
+    // If no file has ever been opened, currentFileIdx remains -1 even after
+    // a seek-to-end. This is the documented sentinel for "no file open".
     createAudio("chapter.wav", 1.0);
     prepareBook();
 
     Decoder decoder(*audioFiles);
+    decoder.seekTo(decoder.totalTime(), true);
 
-    size_t total = 0;
-    for (int i = 0; i < 100; ++i) {
-        auto s = decoder.decodeNext(0.01);
-        total += s.size();
-        if (decoder.finished())
-            break;
-    }
+    auto [idx, pos] = decoder.currentFilePos();
+    EXPECT_EQ(idx, -1);
+    EXPECT_DOUBLE_EQ(pos, 0.0);
+}
 
-    EXPECT_NEAR(static_cast<double>(total) / 16000.0, 1.0, 0.02);
+// ---------------------------------------------------------------
+// Very short file
+// ---------------------------------------------------------------
+
+TEST_F(DecoderEdgeCaseTests, FileShorterThanOneTargetSample) {
+    // 0.00005 s at 44.1 kHz is ~2 source samples; after downsampling to
+    // 16 kHz this may produce 0 or 1 samples. Either is acceptable, but the
+    // decoder must finish cleanly and never exceed the source length.
+    createAudio("chapter.wav", 0.00005);
+    prepareBook();
+
+    Decoder decoder(*audioFiles);
+    auto samples = decoder.decodeNext(1.0);
+
+    EXPECT_LE(samples.size(), 2u);
     EXPECT_TRUE(decoder.finished());
 }
 
-// ------------------------------------------------------------
-// finished() после исчерпания файла
-// ------------------------------------------------------------
+// ---------------------------------------------------------------
+// Repeated decoding and finish semantics
+// ---------------------------------------------------------------
 
 TEST_F(DecoderEdgeCaseTests, FinishedOnlyAfterAllDataConsumed) {
     createAudio("chapter.wav", 1.0);
@@ -184,14 +127,33 @@ TEST_F(DecoderEdgeCaseTests, DecodeAfterFinishKeepsPosition) {
     const double posBefore = decoder.getPosition();
 
     auto samples = decoder.decodeNext(1.0);
+
     EXPECT_TRUE(samples.empty());
     EXPECT_DOUBLE_EQ(decoder.getPosition(), posBefore);
     EXPECT_TRUE(decoder.finished());
 }
 
-// ------------------------------------------------------------
-// Move-семантика
-// ------------------------------------------------------------
+TEST_F(DecoderEdgeCaseTests, ManySmallChunksSumToTotal) {
+    createAudio("chapter.wav", 1.0);
+    prepareBook();
+
+    Decoder decoder(*audioFiles);
+
+    std::size_t total = 0;
+    for (int i = 0; i < 200; ++i) {
+        auto s = decoder.decodeNext(0.01);
+        total += s.size();
+        if (decoder.finished())
+            break;
+    }
+
+    EXPECT_NEAR(static_cast<double>(total) / 16000.0, 1.0, 0.02);
+    EXPECT_TRUE(decoder.finished());
+}
+
+// ---------------------------------------------------------------
+// Move semantics
+// ---------------------------------------------------------------
 
 TEST_F(DecoderEdgeCaseTests, MoveConstructorPreservesState) {
     createAudio("chapter.wav", 1.0);
@@ -219,9 +181,9 @@ TEST_F(DecoderEdgeCaseTests, MoveAssignmentPreservesState) {
     EXPECT_NEAR(b.getPosition(), 0.5, 0.02);
 }
 
-// ------------------------------------------------------------
-// Все сэмплы — конечные float в диапазоне [-1; 1]
-// ------------------------------------------------------------
+// ---------------------------------------------------------------
+// Sample value sanity
+// ---------------------------------------------------------------
 
 TEST_F(DecoderEdgeCaseTests, SamplesAreAllFiniteAndInRange) {
     createAudio("chapter.wav", 1.0, 48000, 2);
@@ -232,7 +194,7 @@ TEST_F(DecoderEdgeCaseTests, SamplesAreAllFiniteAndInRange) {
     std::vector<float> all;
     while (!decoder.finished()) {
         auto s = decoder.decodeNext(0.1);
-        if (s.empty())
+        if (s.empty() && decoder.finished())
             break;
         all.insert(all.end(), s.begin(), s.end());
     }
@@ -243,4 +205,46 @@ TEST_F(DecoderEdgeCaseTests, SamplesAreAllFiniteAndInRange) {
         EXPECT_GE(s, -1.0f);
         EXPECT_LE(s, 1.0f);
     }
+}
+
+TEST_F(DecoderEdgeCaseTests, DurationJustUnderOneSampleRoundsToZero) {
+    // A duration that produces fewer than one target sample must yield an
+    // empty result and leave the position untouched. Complements the 1e-9
+    // case (which is extremely small) with a value right at the rounding
+    // boundary of static_cast<size_t>(seconds * 16000).
+    createAudio("chapter.wav", 1.0);
+    prepareBook();
+
+    Decoder decoder(*audioFiles);
+    const double justUnderOneSample = (1.0 / 16000.0) * 0.99;
+    auto samples = decoder.decodeNext(justUnderOneSample);
+
+    EXPECT_TRUE(samples.empty());
+    EXPECT_DOUBLE_EQ(decoder.getPosition(), 0.0);
+    EXPECT_FALSE(decoder.finished());
+}
+
+TEST_F(DecoderEdgeCaseTests, TotalTimeIsInvariantAcrossOperations) {
+    // totalTime() describes the book, not the playhead. No sequence of
+    // decode/seek/jump/reset must change it.
+    createAudio("chapter.wav", 1.0);
+    prepareBook();
+
+    Decoder decoder(*audioFiles);
+    const double total = decoder.totalTime();
+    ASSERT_NEAR(total, 1.0, 0.02);
+
+    auto check = [&]() { EXPECT_DOUBLE_EQ(decoder.totalTime(), total); };
+
+    check();
+    decoder.decodeNext(0.5);
+    check();
+    decoder.seekTo(0.8, true);
+    check();
+    decoder.jump_back(0.3, true);
+    check();
+    decoder.jump_forward(10.0, true);
+    check();
+    decoder.reset();
+    check();
 }

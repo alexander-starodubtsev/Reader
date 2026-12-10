@@ -11,7 +11,7 @@
 class DecoderDecodeTests : public AudioTestFixture {};
 
 // ------------------------------------------------------------
-// Нулевое время
+// Zero time
 // ------------------------------------------------------------
 
 TEST_F(DecoderDecodeTests, DecodeZeroSecondsReturnsEmptyVector) {
@@ -28,7 +28,7 @@ TEST_F(DecoderDecodeTests, DecodeZeroSecondsReturnsEmptyVector) {
 }
 
 // ------------------------------------------------------------
-// Очень маленькая длительность
+// Very short duration
 // ------------------------------------------------------------
 
 TEST_F(DecoderDecodeTests, DecodeVerySmallDuration) {
@@ -45,7 +45,7 @@ TEST_F(DecoderDecodeTests, DecodeVerySmallDuration) {
 }
 
 // ------------------------------------------------------------
-// Декодирование ровно до конца файла
+// Decoding exactly up to the end of the file
 // ------------------------------------------------------------
 
 TEST_F(DecoderDecodeTests, DecodeExactDuration) {
@@ -62,7 +62,7 @@ TEST_F(DecoderDecodeTests, DecodeExactDuration) {
 }
 
 // ------------------------------------------------------------
-// Запрос больше длительности файла
+// Request exceeds file duration
 // ------------------------------------------------------------
 
 TEST_F(DecoderDecodeTests, DecodeMoreThanAvailable) {
@@ -80,7 +80,7 @@ TEST_F(DecoderDecodeTests, DecodeMoreThanAvailable) {
 }
 
 // ------------------------------------------------------------
-// Несколько последовательных вызовов
+// Several consecutive calls
 // ------------------------------------------------------------
 
 TEST_F(DecoderDecodeTests, DecodeMultipleChunks) {
@@ -101,7 +101,7 @@ TEST_F(DecoderDecodeTests, DecodeMultipleChunks) {
 }
 
 // ------------------------------------------------------------
-// Декодирование после достижения конца
+// Decoding after reaching the end
 // ------------------------------------------------------------
 
 TEST_F(DecoderDecodeTests, DecodeAfterEndReturnsEmptyVector) {
@@ -123,7 +123,7 @@ TEST_F(DecoderDecodeTests, DecodeAfterEndReturnsEmptyVector) {
 }
 
 // ------------------------------------------------------------
-// Отрицательная длительность
+// Negative duration
 // ------------------------------------------------------------
 
 TEST_F(DecoderDecodeTests, DecodeNegativeDurationThrows) {
@@ -154,7 +154,7 @@ TEST_F(DecoderDecodeTests, DecodeNaNDurationThrows) {
 }
 
 // ------------------------------------------------------------
-// Положительная бесконечность
+// Positive infinity
 // ------------------------------------------------------------
 
 TEST_F(DecoderDecodeTests, DecodePositiveInfinityThrows) {
@@ -169,7 +169,7 @@ TEST_F(DecoderDecodeTests, DecodePositiveInfinityThrows) {
 }
 
 // ------------------------------------------------------------
-// Отрицательная бесконечность
+// Negative infinity
 // ------------------------------------------------------------
 
 TEST_F(DecoderDecodeTests, DecodeNegativeInfinityThrows) {
@@ -184,7 +184,7 @@ TEST_F(DecoderDecodeTests, DecodeNegativeInfinityThrows) {
 }
 
 // ------------------------------------------------------------
-// Проверка корректности значений сэмплов
+// Checking the validity of sample values
 // ------------------------------------------------------------
 
 TEST_F(DecoderDecodeTests, DecodeProducesFiniteSamples) {
@@ -205,7 +205,7 @@ TEST_F(DecoderDecodeTests, DecodeProducesFiniteSamples) {
 }
 
 // ------------------------------------------------------------
-// Проверка, что декодирование не возвращает больше запрошенного
+// Verify that decoding does not return more than requested
 // ------------------------------------------------------------
 
 TEST_F(DecoderDecodeTests, DecodeDoesNotReturnMoreSamplesThanRequested) {
@@ -220,7 +220,7 @@ TEST_F(DecoderDecodeTests, DecodeDoesNotReturnMoreSamplesThanRequested) {
 }
 
 // ------------------------------------------------------------
-// Повторное декодирование с нулевой длительностью
+// Re-decoding with zero duration
 // ------------------------------------------------------------
 
 TEST_F(DecoderDecodeTests, DecodeZeroSecondsDoesNotChangePosition) {
