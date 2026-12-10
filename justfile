@@ -123,6 +123,14 @@ clean-release:
     cmake -E rm -rf build/release
 
 # ==========================================
+# Documentation
+# ==========================================
+
+# Generate documentation using Doxygen
+doc:
+    cmake --build build --target docs
+
+# ==========================================
 # Help
 # ==========================================
 

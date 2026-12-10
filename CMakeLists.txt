@@ -19,6 +19,52 @@ option(READER_BUILD_TESTS "Build tests" OFF)
 include(FetchContent)
 
 # ============================================
+# doxygen-awesome-css
+# ============================================
+
+FetchContent_Declare(
+    doxygen-awesome-css
+    URL https://github.com/jothepro/doxygen-awesome-css/archive/refs/tags/v2.5.0.zip
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+
+FetchContent_MakeAvailable(doxygen-awesome-css)
+
+# Get the downloaded source directory
+FetchContent_GetProperties(
+    doxygen-awesome-css
+    SOURCE_DIR AWESOME_CSS_DIR
+)
+
+# ============================================
+# Doxygen
+# ============================================
+
+find_package(Doxygen REQUIRED)
+
+set(DOXYFILE_IN
+    ${CMAKE_CURRENT_SOURCE_DIR}/docs/Doxyfile.in
+)
+
+set(DOXYFILE_OUT
+    ${CMAKE_CURRENT_BINARY_DIR}/Doxyfile
+)
+
+configure_file(
+    ${DOXYFILE_IN}
+    ${DOXYFILE_OUT}
+    @ONLY
+)
+
+# Documentation generation target
+add_custom_target(docs
+    COMMAND ${DOXYGEN_EXECUTABLE} ${DOXYFILE_OUT}
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+    COMMENT "Generating API documentation with Doxygen"
+    VERBATIM
+)
+
+# ============================================
 # FFmpeg
 # ============================================
 
