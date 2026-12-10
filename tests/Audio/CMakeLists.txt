@@ -6,7 +6,8 @@ add_executable(AudioTests
 target_link_libraries(AudioTests PRIVATE
     TestCommon
     reader_audio
-    GTest::gtest_main
+    TestMain
+    GTest::gtest
 )
 
 gtest_discover_tests(AudioTests)

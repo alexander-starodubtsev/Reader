@@ -18,5 +18,16 @@ target_include_directories(TestCommon INTERFACE
     ${PROJECT_SOURCE_DIR}/tests
 )
 
+# Общий main для всех тестов
+add_library(TestMain STATIC
+    main.cpp
+)
+
+target_link_libraries(TestMain PUBLIC
+    TestCommon
+    GTest::gtest
+    spdlog::spdlog
+)
+
 # Подключаем тестовые директории
 add_subdirectory(Audio)
