@@ -1,5 +1,6 @@
 #include "reader/Audio/Decoder.hpp"
 #include "reader/Audio/AudioFilesBase.hpp"
+#include "reader/Logging/logging.hpp"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -57,27 +58,48 @@ struct Decoder::Impl {
     std::vector<float> pending_; // сэмплы, готовые к выдаче (после exact seek / overrun)
 
     Impl(AudioFilesBase& b, AudioTarget t) : bd(b), target(t) {
+        auto logger = Logging::Get();
+
         if (target.format != AudioTarget::SampleFormat::F32) {
+            logger->error("Unsupported audio sample format");
             throw std::runtime_error("Decoder: only F32 sample format is supported");
         }
+
         if (target.sampleRate <= 0 || target.channels <= 0) {
+            logger->error("Invalid AudioTarget: sample_rate={}, channels={}", target.sampleRate,
+                          target.channels);
+
             throw std::runtime_error("Decoder: invalid AudioTarget");
         }
 
         fileCount_ = bd.fileCount();
         totalTime_ = bd.totalSeconds();
-        if (fileCount_ == 0)
+
+        logger->info("Initializing Decoder: sample_rate={}, channels={}, "
+                     "files={}, total_duration={:.2f}s",
+                     target.sampleRate, target.channels, fileCount_, totalTime_);
+
+        if (fileCount_ == 0) {
             finished_ = true;
+            logger->warn("Decoder initialized with empty audio book");
+        }
 
         pkt = av_packet_alloc();
         frame = av_frame_alloc();
+
         if (!pkt || !frame) {
+            logger->critical("Failed to allocate FFmpeg packet or frame");
+
             if (pkt)
                 av_packet_free(&pkt);
+
             if (frame)
                 av_frame_free(&frame);
+
             throw std::runtime_error("Decoder: av_packet_alloc/av_frame_alloc failed");
         }
+
+        logger->info("Decoder initialized successfully");
     }
 
     ~Impl() {
@@ -108,6 +130,8 @@ struct Decoder::Impl {
     }
 
     void openFile(int idx) {
+        auto logger = Logging::Get();
+
         if (idx < 0 || idx >= fileCount_) {
             throw std::runtime_error("Decoder: file index out of range: " + std::to_string(idx));
         }
@@ -115,6 +139,8 @@ struct Decoder::Impl {
         try {
             FileInfo fi = bd.getFile(idx);
             std::filesystem::path absPath = std::filesystem::path(bd.bookDir()) / fi.relPath;
+
+            logger->debug("Opening audio file: index={}, path='{}'", idx, fi.relPath);
 
             int rc = avformat_open_input(&fmt, absPath.string().c_str(), nullptr, nullptr);
             if (rc < 0) {
@@ -150,8 +176,11 @@ struct Decoder::Impl {
             }
             timeBase = st->time_base;
 
+            int sourceChannels = 0;
+
             // Конфигурируем ресемплер: из нативного формата файла в target.
 #if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(57, 28, 100)
+            sourceChannels = codec->ch_layout.nb_channels;
             AVChannelLayout outLayout;
             av_channel_layout_default(&outLayout, target.channels);
             rc = swr_alloc_set_opts2(&swr, &outLayout, AV_SAMPLE_FMT_FLT, target.sampleRate,
@@ -159,6 +188,7 @@ struct Decoder::Impl {
                                      nullptr);
             av_channel_layout_uninit(&outLayout);
 #else
+            sourceChannels = codec->channels;
             rc = -1;
             if (codec->channels > 0) {
                 int64_t inL = av_get_default_channel_layout(codec->channels);
@@ -168,6 +198,10 @@ struct Decoder::Impl {
                 rc = swr ? 0 : -1;
             }
 #endif
+
+            logger->debug("Audio codec initialized: codec='{}', sample_rate={}, channels={}",
+                          dec->name ? dec->name : "unknown", codec->sample_rate, sourceChannels);
+
             if (rc < 0 || !swr) {
                 throw std::runtime_error("Decoder: swr_alloc_set_opts2 failed: " + avErr(rc));
             }
@@ -175,9 +209,21 @@ struct Decoder::Impl {
             if (rc < 0) {
                 throw std::runtime_error("Decoder: swr_init failed: " + avErr(rc));
             }
+            logger->debug("Audio resampler initialized: source_rate={}, target_rate={}, "
+                          "source_channels={}, target_channels={}",
+                          codec->sample_rate, target.sampleRate, sourceChannels, target.channels);
 
             currentFileIdx = idx;
+
+            logger->info("Audio file opened successfully: index={}, path='{}'", idx, fi.relPath);
+        } catch (const std::exception& e) {
+            logger->error("Failed to open audio file: index={}, error='{}'", idx, e.what());
+
+            closeFile();
+            throw;
         } catch (...) {
+            logger->critical("Failed to open audio file: index={}, unknown exception", idx);
+
             closeFile();
             throw;
         }
@@ -193,6 +239,11 @@ struct Decoder::Impl {
             if (rc == AVERROR_EOF)
                 return false;
             if (rc != AVERROR(EAGAIN)) {
+                auto logger = Logging::Get();
+
+                logger->error("FFmpeg failed to receive decoded frame: file_index={}, error='{}'",
+                              currentFileIdx, avErr(rc));
+
                 throw std::runtime_error("Decoder: avcodec_receive_frame failed: " + avErr(rc));
             }
 
@@ -206,6 +257,12 @@ struct Decoder::Impl {
                         break;
                     }
                     if (rc < 0) {
+                        auto logger = Logging::Get();
+
+                        logger->error(
+                            "FFmpeg failed to read audio packet: file_index={}, error='{}'",
+                            currentFileIdx, avErr(rc));
+
                         throw std::runtime_error("Decoder: av_read_frame failed: " + avErr(rc));
                     }
                     if (pkt->stream_index != audioStream) {
@@ -228,6 +285,12 @@ struct Decoder::Impl {
                 }
                 av_packet_unref(pkt);
                 hasPendingPkt_ = false;
+
+                auto logger = Logging::Get();
+
+                logger->error("FFmpeg failed to send packet to decoder: file_index={}, error='{}'",
+                              currentFileIdx, avErr(rc));
+
                 throw std::runtime_error("Decoder: avcodec_send_packet failed: " + avErr(rc));
             }
         }
@@ -248,6 +311,11 @@ struct Decoder::Impl {
                         const_cast<const uint8_t**>(reinterpret_cast<uint8_t**>(f->extended_data)),
                         f->nb_samples);
         if (got < 0) {
+            auto logger = Logging::Get();
+
+            logger->error("Audio resampling failed: file_index={}, error='{}'", currentFileIdx,
+                          avErr(got));
+
             throw std::runtime_error("Decoder: swr_convert failed: " + avErr(got));
         }
         buf.resize(static_cast<size_t>(got) * target.channels);
@@ -276,9 +344,16 @@ struct Decoder::Impl {
             throw std::runtime_error("Decoder: seek target must be finite");
         }
 
+        auto logger = Logging::Get();
+
+        logger->debug("Audio seek requested: target={:.2f}s, exact={}, current_position={:.2f}s",
+                      absTarget, exact, absPos);
+
         if (absTarget <= 0.0)
             absTarget = 0.0;
         if (absTarget >= totalTime_) {
+            logger->debug("Seek target exceeds audio duration: target={:.2f}s", absTarget);
+
             pending_.clear();
             closeFile();
             absPos = totalTime_;
@@ -292,8 +367,14 @@ struct Decoder::Impl {
         }
 
         auto [fileIdx, offset] = bd.locateByTime(absTarget);
-        if (fileIdx < 0)
+
+        if (fileIdx < 0) {
+            logger->error("Failed to locate audio file for seek: target={:.2f}s", absTarget);
+
             throw std::runtime_error("Decoder: locateByTime returned -1");
+        }
+
+        logger->debug("Seek target resolved: file_index={}, file_offset={:.2f}s", fileIdx, offset);
 
         pending_.clear();
         if (fileIdx != currentFileIdx || fmt == nullptr) {
@@ -303,6 +384,9 @@ struct Decoder::Impl {
         int64_t ts = static_cast<int64_t>(offset / av_q2d(timeBase));
         int rc = av_seek_frame(fmt, audioStream, ts, AVSEEK_FLAG_BACKWARD);
         if (rc < 0) {
+            logger->error("FFmpeg seek failed: file_index={}, target={:.2f}s, error='{}'", fileIdx,
+                          offset, avErr(rc));
+
             throw std::runtime_error("Decoder: av_seek_frame failed: " + avErr(rc));
         }
         avcodec_flush_buffers(codec);
@@ -372,6 +456,9 @@ struct Decoder::Impl {
         absPos = fileStart + offset;
         if (absPos > totalTime_)
             absPos = totalTime_;
+
+        logger->debug("Audio seek completed: file_index={}, position={:.2f}s, exact={}",
+                      currentFileIdx, absPos, exact);
     }
 
     // ---------- декодирование ----------
