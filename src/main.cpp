@@ -49,8 +49,9 @@ int main() {
             std::cout << "  [" << i << "] " << f.relPath << "  (" << f.codec << ", " << f.duration
                       << " s)\n";
         }
-        if (bd.fileCount() > 3)
+        if (bd.fileCount() > 3) {
             std::cout << "  ...\n";
+        }
 
         // ============================================================
         //  1) ТРАНСКРИПЦИЯ (whisper-формат: 16 kHz, mono, F32)

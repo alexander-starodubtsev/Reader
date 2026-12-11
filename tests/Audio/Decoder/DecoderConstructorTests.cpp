@@ -63,5 +63,5 @@ TEST_F(DecoderConstructorTests, DefaultTargetIsWhisperProfile) {
     Decoder decoder(*audioFiles);
     auto samples = decoder.decodeNext(1.0);
 
-    EXPECT_EQ(samples.size(), 16000u);
+    EXPECT_EQ(samples.size(), 16000U);
 }

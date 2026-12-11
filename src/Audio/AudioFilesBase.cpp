@@ -39,8 +39,9 @@ struct FormatCtx {
     AVFormatContext* ctx = nullptr;
     FormatCtx() = default;
     ~FormatCtx() {
-        if (ctx)
+        if (ctx != nullptr) {
             avformat_close_input(&ctx);
+        }
     }
     FormatCtx(const FormatCtx&) = delete;
     FormatCtx& operator=(const FormatCtx&) = delete;
@@ -56,44 +57,57 @@ std::string avErr(int rc) {
 //  Natural sort: "file2" < "file10", "01" ~ "1"
 // ------------------------------------------------------------
 int naturalCompare(const std::string& a, const std::string& b) {
-    size_t i = 0, j = 0;
+    size_t i = 0;
+    size_t j = 0;
     while (i < a.size() && j < b.size()) {
         unsigned char ca = static_cast<unsigned char>(a[i]);
         unsigned char cb = static_cast<unsigned char>(b[j]);
         bool da = std::isdigit(ca) != 0;
         bool db = std::isdigit(cb) != 0;
         if (da && db) {
-            size_t i2 = i, j2 = j;
-            while (i2 < a.size() && std::isdigit(static_cast<unsigned char>(a[i2])))
+            size_t i2 = i;
+            size_t j2 = j;
+            while (i2 < a.size() && (std::isdigit(static_cast<unsigned char>(a[i2])) != 0)) {
                 ++i2;
-            while (j2 < b.size() && std::isdigit(static_cast<unsigned char>(b[j2])))
+            }
+            while (j2 < b.size() && (std::isdigit(static_cast<unsigned char>(b[j2])) != 0)) {
                 ++j2;
-            size_t is = i, js = j;
-            while (is + 1 < i2 && a[is] == '0')
+            }
+            size_t is = i;
+            size_t js = j;
+            while (is + 1 < i2 && a[is] == '0') {
                 ++is;
-            while (js + 1 < j2 && b[js] == '0')
+            }
+            while (js + 1 < j2 && b[js] == '0') {
                 ++js;
-            size_t la = i2 - is, lb = j2 - js;
-            if (la != lb)
+            }
+            size_t la = i2 - is;
+            size_t lb = j2 - js;
+            if (la != lb) {
                 return la < lb ? -1 : 1;
+            }
             int c = std::memcmp(a.data() + is, b.data() + js, la);
-            if (c != 0)
+            if (c != 0) {
                 return c < 0 ? -1 : 1;
+            }
             i = i2;
             j = j2;
         } else {
             unsigned char la = static_cast<unsigned char>(std::tolower(ca));
             unsigned char lb = static_cast<unsigned char>(std::tolower(cb));
-            if (la != lb)
+            if (la != lb) {
                 return la < lb ? -1 : 1;
+            }
             ++i;
             ++j;
         }
     }
-    if (i < a.size())
+    if (i < a.size()) {
         return 1;
-    if (j < b.size())
+    }
+    if (j < b.size()) {
         return -1;
+    }
     return 0;
 }
 
@@ -164,26 +178,31 @@ ProbeInfo probeAudio(const std::string& absPath) {
 #endif
     info.bitrate = par->bit_rate;
     if (const AVCodecDescriptor* d = avcodec_descriptor_get(par->codec_id)) {
-        if (d->name)
+        if (d->name != nullptr) {
             info.codec = d->name;
+        }
     }
 
     auto readTag = [](AVDictionary* m, const char* k) -> std::string {
-        if (!m)
+        if (m == nullptr) {
             return {};
+        }
         AVDictionaryEntry* e = av_dict_get(m, k, nullptr, 0);
-        return (e && e->value) ? std::string(e->value) : std::string{};
+        return ((e != nullptr) && (e->value != nullptr)) ? std::string(e->value) : std::string{};
     };
 
     info.title = readTag(st->metadata, "title");
-    if (info.title.empty())
+    if (info.title.empty()) {
         info.title = readTag(fc.ctx->metadata, "title");
+    }
 
     std::string track = readTag(st->metadata, "track");
-    if (track.empty())
+    if (track.empty()) {
         track = readTag(fc.ctx->metadata, "track");
-    if (!track.empty())
+    }
+    if (!track.empty()) {
         info.trackNumber = std::atoi(track.c_str());
+    }
 
     logger->debug("Audio probe completed: path='{}', codec='{}', "
                   "duration={:.2f}s, sample_rate={}, channels={}, bitrate={}",
@@ -202,7 +221,7 @@ bool hasAudioExtension(const std::string& path) {
     static const std::set<std::string> kExt = {
         ".mp3", ".m4a",  ".m4b", ".aac", ".flac", ".ogg", ".opus", ".wav", ".wma",  ".ape", ".aiff",
         ".aif", ".alac", ".mka", ".wv",  ".tta",  ".dsf", ".dff",  ".mp2", ".mpga", ".mp4"};
-    return kExt.count(ext) != 0;
+    return kExt.contains(ext);
 }
 
 int64_t toUnixSeconds(fs::file_time_type ft) {
@@ -233,8 +252,9 @@ std::map<std::string, DiskEntry> scanDisk(const std::string& bookDir) {
         }
 
         if (it->path().filename() == ".book_cache") {
-            if (it->is_directory(ec))
+            if (it->is_directory(ec)) {
                 it.disable_recursion_pending();
+            }
             ec.clear();
             continue;
         }
@@ -244,8 +264,9 @@ std::map<std::string, DiskEntry> scanDisk(const std::string& bookDir) {
             continue;
         }
 
-        if (!hasAudioExtension(it->path().string()))
+        if (!hasAudioExtension(it->path().string())) {
             continue;
+        }
 
         std::string rel = fs::relative(it->path(), root, ec).string();
         if (ec) {
@@ -347,7 +368,7 @@ bool AudioFilesBase::Impl::refreshLocked() {
 
         // Deleting missing files
         for (const auto& kv : dbMap) {
-            if (!disk.count(kv.first)) {
+            if (disk.contains(kv.first) == 0u) {
                 logger->debug("Removing missing audio file: '{}'", kv.first);
 
                 *db << "DELETE FROM files WHERE rel_path = ?;" << kv.first;
@@ -368,8 +389,9 @@ bool AudioFilesBase::Impl::refreshLocked() {
 
             bool need = isNew || it->second.first != de.size || it->second.second != de.mtime;
 
-            if (!need)
+            if (!need) {
                 continue;
+            }
 
             logger->debug("{} audio file: '{}'", isNew ? "Adding" : "Updating", rel);
 
@@ -457,7 +479,7 @@ bool AudioFilesBase::Impl::refreshLocked() {
 // ============================================================
 //  AudioFilesBase: ctor / dtor / moves
 // ============================================================
-AudioFilesBase::AudioFilesBase(std::string bookDir) : impl_(std::make_unique<Impl>()) {
+AudioFilesBase::AudioFilesBase(const std::string& bookDir) : impl_(std::make_unique<Impl>()) {
     if (bookDir.empty()) {
         throw std::runtime_error("AudioFilesBase: empty bookDir");
     }
@@ -568,8 +590,9 @@ bool AudioFilesBase::refresh() {
 
 bool AudioFilesBase::isStale() const {
     std::lock_guard lk(impl_->mtx);
-    if (!impl_->db)
+    if (!impl_->db) {
         return true;
+    }
 
     auto disk = scanDisk(impl_->bookDir);
 
@@ -579,16 +602,20 @@ bool AudioFilesBase::isStale() const {
             dbMap[std::move(rel)] = {size, mtime};
         };
 
-    if (disk.size() != dbMap.size())
+    if (disk.size() != dbMap.size()) {
         return true;
+    }
     for (auto& kv : disk) {
         auto it = dbMap.find(kv.first);
-        if (it == dbMap.end())
+        if (it == dbMap.end()) {
             return true;
-        if (it->second.first != kv.second.size)
+        }
+        if (it->second.first != kv.second.size) {
             return true;
-        if (it->second.second != kv.second.mtime)
+        }
+        if (it->second.second != kv.second.mtime) {
             return true;
+        }
     }
     return false;
 }
@@ -598,8 +625,9 @@ bool AudioFilesBase::isStale() const {
 // ============================================================
 int AudioFilesBase::fileCount() const {
     std::lock_guard lk(impl_->mtx);
-    if (!impl_->db)
+    if (!impl_->db) {
         throw std::runtime_error("AudioFilesBase: prepare() not called");
+    }
     int count = 0;
     *impl_->db << "SELECT COUNT(*) FROM files;" >> count;
     return count;
@@ -607,8 +635,9 @@ int AudioFilesBase::fileCount() const {
 
 FileInfo AudioFilesBase::getFile(int index) const {
     std::lock_guard lk(impl_->mtx);
-    if (!impl_->db)
+    if (!impl_->db) {
         throw std::runtime_error("AudioFilesBase: prepare() not called");
+    }
 
     FileInfo fi;
     bool found = false;
@@ -641,8 +670,9 @@ FileInfo AudioFilesBase::getFile(int index) const {
 
 std::vector<FileInfo> AudioFilesBase::allFiles() const {
     std::lock_guard lk(impl_->mtx);
-    if (!impl_->db)
+    if (!impl_->db) {
         throw std::runtime_error("AudioFilesBase: prepare() not called");
+    }
 
     std::vector<FileInfo> out;
     *impl_->db << "SELECT id, rel_path, idx, duration, sample_rate, channels,"
@@ -669,8 +699,9 @@ std::vector<FileInfo> AudioFilesBase::allFiles() const {
 
 double AudioFilesBase::totalSeconds() const {
     std::lock_guard lk(impl_->mtx);
-    if (!impl_->db)
+    if (!impl_->db) {
         throw std::runtime_error("AudioFilesBase: prepare() not called");
+    }
     double total = 0.0;
     *impl_->db << "SELECT COALESCE(SUM(duration), 0.0) FROM files;" >> total;
     return total;
@@ -678,8 +709,9 @@ double AudioFilesBase::totalSeconds() const {
 
 double AudioFilesBase::absoluteStartTime(int index) const {
     std::lock_guard lk(impl_->mtx);
-    if (!impl_->db)
+    if (!impl_->db) {
         throw std::runtime_error("AudioFilesBase: prepare() not called");
+    }
     double sum = 0.0;
     *impl_->db << "SELECT COALESCE(SUM(duration), 0.0) FROM files WHERE idx < ?;" << index >> sum;
     return sum;
@@ -687,22 +719,26 @@ double AudioFilesBase::absoluteStartTime(int index) const {
 
 std::pair<int, double> AudioFilesBase::locateByTime(double absSeconds) const {
     std::lock_guard lk(impl_->mtx);
-    if (!impl_->db)
+    if (!impl_->db) {
         throw std::runtime_error("AudioFilesBase: prepare() not called");
+    }
 
     std::vector<std::pair<int, double>> rows;
     *impl_->db << "SELECT idx, duration FROM files ORDER BY idx;" >>
         [&](int idx, double dur) { rows.emplace_back(idx, dur); };
 
-    if (rows.empty())
+    if (rows.empty()) {
         return {-1, 0.0};
+    }
 
     double total = 0.0;
-    for (auto& r : rows)
+    for (auto& r : rows) {
         total += r.second;
+    }
 
-    if (absSeconds <= 0.0)
+    if (absSeconds <= 0.0) {
         return {rows.front().first, 0.0};
+    }
     if (absSeconds >= total) {
         auto& last = rows.back();
         return {last.first, last.second};
@@ -727,8 +763,9 @@ void AudioFilesBase::savePosition(const std::string& key, double seconds) {
 
     std::lock_guard lk(impl_->mtx);
 
-    if (!impl_->db)
+    if (!impl_->db) {
         throw std::runtime_error("AudioFilesBase: prepare() not called");
+    }
 
     std::string metaKey = "position:" + key;
 
@@ -740,14 +777,16 @@ void AudioFilesBase::savePosition(const std::string& key, double seconds) {
 
 double AudioFilesBase::loadPosition(const std::string& key) const {
     std::lock_guard lk(impl_->mtx);
-    if (!impl_->db)
+    if (!impl_->db) {
         throw std::runtime_error("AudioFilesBase: prepare() not called");
+    }
     std::string metaKey = "position:" + key;
     std::optional<std::string> value;
     *impl_->db << "SELECT value FROM book_meta WHERE key = ?;" << metaKey >>
         [&](std::optional<std::string> v) { value = std::move(v); };
-    if (!value.has_value())
+    if (!value.has_value()) {
         return 0.0;
+    }
     try {
         return std::stod(*value);
     } catch (...) {
@@ -757,8 +796,9 @@ double AudioFilesBase::loadPosition(const std::string& key) const {
 
 std::string AudioFilesBase::bookMeta(const std::string& key) const {
     std::lock_guard lk(impl_->mtx);
-    if (!impl_->db)
+    if (!impl_->db) {
         throw std::runtime_error("AudioFilesBase: prepare() not called");
+    }
     std::string result;
     *impl_->db << "SELECT value FROM book_meta WHERE key = ?;" << key >>
         [&](std::string v) { result = std::move(v); };
@@ -770,8 +810,9 @@ void AudioFilesBase::setBookMeta(const std::string& key, const std::string& valu
 
     std::lock_guard lk(impl_->mtx);
 
-    if (!impl_->db)
+    if (!impl_->db) {
         throw std::runtime_error("AudioFilesBase: prepare() not called");
+    }
 
     *impl_->db << "INSERT OR REPLACE INTO book_meta(key, value) VALUES(?, ?);" << key << value;
 
@@ -783,6 +824,3 @@ void AudioFilesBase::setBookMeta(const std::string& key, const std::string& valu
 // ============================================================
 const std::string& AudioFilesBase::bookDir() const { return impl_->bookDir; }
 const std::string& AudioFilesBase::cacheDir() const { return impl_->cacheDir; }
-
-constexpr const char* AudioFilesBase::kKeyListen;
-constexpr const char* AudioFilesBase::kKeyTranscribe;

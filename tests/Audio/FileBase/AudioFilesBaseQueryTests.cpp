@@ -66,7 +66,7 @@ TEST_F(AudioFilesBaseQueryTests, AllFilesIsOrderedByIndex) {
     af.prepare();
 
     const auto files = af.allFiles();
-    ASSERT_EQ(files.size(), 3u);
+    ASSERT_EQ(files.size(), 3U);
     for (std::size_t i = 0; i < files.size(); ++i) {
         EXPECT_EQ(files[i].index, static_cast<int>(i));
     }

@@ -60,16 +60,22 @@ class ScopedTimer {
 
         std::cout << "[TIMER] " << name << ": ";
 
-        if (hours)
+        if (hours != 0) {
             std::cout << hours << "h ";
-        if (minutes)
+        }
+        if (minutes != 0) {
             std::cout << minutes << "m ";
-        if (seconds)
+        }
+        if (seconds != 0) {
             std::cout << seconds << "s ";
-        if (milliseconds)
+        }
+        if (milliseconds != 0) {
             std::cout << milliseconds << "ms ";
-        if (us || (!hours && !minutes && !seconds && !milliseconds))
+        }
+        if ((us != 0) ||
+            ((hours == 0) && (minutes == 0) && (seconds == 0) && (milliseconds == 0))) {
             std::cout << us << "us";
+        }
 
         std::cout << '\n';
 

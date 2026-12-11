@@ -26,39 +26,47 @@ inline void generateWav(const std::filesystem::path& path, double duration, int 
     AVPacket* packet = nullptr;
 
     auto cleanup = [&]() {
-        if (packet)
+        if (packet != nullptr) {
             av_packet_free(&packet);
+        }
 
-        if (frame)
+        if (frame != nullptr) {
             av_frame_free(&frame);
+        }
 
-        if (codec)
+        if (codec != nullptr) {
             avcodec_free_context(&codec);
+        }
 
-        if (format)
+        if (format != nullptr) {
             avformat_free_context(format);
+        }
     };
 
     try {
         avformat_alloc_output_context2(&format, nullptr, "wav", path.string().c_str());
 
-        if (!format)
+        if (format == nullptr) {
             throw std::runtime_error("Cannot create WAV format");
+        }
 
         const AVCodec* encoder = avcodec_find_encoder(AV_CODEC_ID_PCM_S16LE);
 
-        if (!encoder)
+        if (encoder == nullptr) {
             throw std::runtime_error("PCM encoder not found");
+        }
 
         stream = avformat_new_stream(format, nullptr);
 
-        if (!stream)
+        if (stream == nullptr) {
             throw std::runtime_error("Cannot create stream");
+        }
 
         codec = avcodec_alloc_context3(encoder);
 
-        if (!codec)
+        if (codec == nullptr) {
             throw std::runtime_error("Cannot allocate codec context");
+        }
 
         codec->sample_rate = sampleRate;
         codec->sample_fmt = AV_SAMPLE_FMT_S16;
@@ -67,38 +75,44 @@ inline void generateWav(const std::filesystem::path& path, double duration, int 
 
         av_channel_layout_default(&codec->ch_layout, channels);
 
-        if (format->oformat->flags & AVFMT_GLOBALHEADER)
+        if ((format->oformat->flags & AVFMT_GLOBALHEADER) != 0) {
             codec->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+        }
 
         int rc = avcodec_open2(codec, encoder, nullptr);
 
-        if (rc < 0)
+        if (rc < 0) {
             throw std::runtime_error("Cannot open encoder");
+        }
 
         rc = avcodec_parameters_from_context(stream->codecpar, codec);
 
-        if (rc < 0)
+        if (rc < 0) {
             throw std::runtime_error("Cannot copy codec parameters");
+        }
 
         stream->time_base = codec->time_base;
 
-        if (!(format->oformat->flags & AVFMT_NOFILE)) {
+        if ((format->oformat->flags & AVFMT_NOFILE) == 0) {
             rc = avio_open(&format->pb, path.string().c_str(), AVIO_FLAG_WRITE);
 
-            if (rc < 0)
+            if (rc < 0) {
                 throw std::runtime_error("Cannot open output file");
+            }
         }
 
         rc = avformat_write_header(format, nullptr);
 
-        if (rc < 0)
+        if (rc < 0) {
             throw std::runtime_error("Cannot write WAV header");
+        }
 
         frame = av_frame_alloc();
         packet = av_packet_alloc();
 
-        if (!frame || !packet)
+        if ((frame == nullptr) || (packet == nullptr)) {
             throw std::runtime_error("Cannot allocate frame or packet");
+        }
 
         frame->format = codec->sample_fmt;
         frame->sample_rate = sampleRate;
@@ -108,8 +122,9 @@ inline void generateWav(const std::filesystem::path& path, double duration, int 
 
         rc = av_frame_get_buffer(frame, 0);
 
-        if (rc < 0)
+        if (rc < 0) {
             throw std::runtime_error("Cannot allocate frame buffer");
+        }
 
         const int64_t totalSamples = static_cast<int64_t>(duration * sampleRate);
 
@@ -119,11 +134,13 @@ inline void generateWav(const std::filesystem::path& path, double duration, int 
             while (true) {
                 int result = avcodec_receive_packet(codec, packet);
 
-                if (result == AVERROR(EAGAIN) || result == AVERROR_EOF)
+                if (result == AVERROR(EAGAIN) || result == AVERROR_EOF) {
                     break;
+                }
 
-                if (result < 0)
+                if (result < 0) {
                     throw std::runtime_error("Encoder receive failed");
+                }
 
                 av_packet_rescale_ts(packet, codec->time_base, stream->time_base);
 
@@ -133,8 +150,9 @@ inline void generateWav(const std::filesystem::path& path, double duration, int 
 
                 av_packet_unref(packet);
 
-                if (result < 0)
+                if (result < 0) {
                     throw std::runtime_error("Packet write failed");
+                }
             }
         };
 
@@ -143,8 +161,9 @@ inline void generateWav(const std::filesystem::path& path, double duration, int 
 
             rc = av_frame_make_writable(frame);
 
-            if (rc < 0)
+            if (rc < 0) {
                 throw std::runtime_error("Frame is not writable");
+            }
 
             frame->nb_samples = count;
             frame->pts = generated;
@@ -165,8 +184,9 @@ inline void generateWav(const std::filesystem::path& path, double duration, int 
 
             rc = avcodec_send_frame(codec, frame);
 
-            if (rc < 0)
+            if (rc < 0) {
                 throw std::runtime_error("Encoder send failed");
+            }
 
             writePackets();
 

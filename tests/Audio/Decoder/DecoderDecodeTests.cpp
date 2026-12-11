@@ -199,8 +199,8 @@ TEST_F(DecoderDecodeTests, DecodeProducesFiniteSamples) {
 
     for (float sample : samples) {
         EXPECT_TRUE(std::isfinite(sample));
-        EXPECT_GE(sample, -1.0f);
-        EXPECT_LE(sample, 1.0f);
+        EXPECT_GE(sample, -1.0F);
+        EXPECT_LE(sample, 1.0F);
     }
 }
 

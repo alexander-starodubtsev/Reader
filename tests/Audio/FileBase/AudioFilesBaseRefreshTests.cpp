@@ -12,7 +12,7 @@ class AudioFilesBaseRefreshTests : public AudioTestFixture {
     // Bump mtime by a full day. toUnixSeconds() truncates to whole seconds,
     // so any change below the one-second boundary would be invisible to
     // the staleness check. A day is unambiguously beyond that boundary.
-    void bumpMtime(const std::filesystem::path& path) {
+    static void bumpMtime(const std::filesystem::path& path) {
         const auto t = std::filesystem::last_write_time(path);
         std::filesystem::last_write_time(path, t + std::chrono::hours(24));
     }

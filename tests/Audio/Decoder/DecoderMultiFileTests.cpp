@@ -87,8 +87,9 @@ TEST_F(DecoderMultiFileTests, DecodeChunksAcrossFiles) {
     while (!decoder.finished()) {
         auto s = decoder.decodeNext(0.25);
         all.insert(all.end(), s.begin(), s.end());
-        if (s.empty())
+        if (s.empty()) {
             break;
+        }
     }
 
     EXPECT_NEAR(static_cast<double>(all.size()) / 16000.0, 2.0, 0.10);

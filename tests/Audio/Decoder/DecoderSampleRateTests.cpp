@@ -79,7 +79,7 @@ TEST_F(DecoderSampleRateTests, NoResamplingProducesExactSampleCount) {
     Decoder decoder(*audioFiles);
     auto samples = decoder.decodeNext(0.5);
 
-    EXPECT_EQ(samples.size(), 8000u);
+    EXPECT_EQ(samples.size(), 8000U);
 }
 
 TEST_F(DecoderSampleRateTests, StereoWithIdenticalChannelsDownmixes) {
@@ -94,11 +94,12 @@ TEST_F(DecoderSampleRateTests, StereoWithIdenticalChannelsDownmixes) {
     auto samples = decoder.decodeNext(0.5);
 
     ASSERT_FALSE(samples.empty());
-    float peak = 0.0f;
-    for (float s : samples)
+    float peak = 0.0F;
+    for (float s : samples) {
         peak = std::max(peak, std::fabs(s));
+    }
 
     // Downmix must not sum the two identical channels (that would clip at
     // ±1.0 across the whole buffer). A modest peak is expected.
-    EXPECT_LE(peak, 1.0f);
+    EXPECT_LE(peak, 1.0F);
 }

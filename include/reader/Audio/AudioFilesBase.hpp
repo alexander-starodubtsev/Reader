@@ -50,7 +50,7 @@ class AudioFilesBase {
      * @throws std::runtime_error If the directory path is empty
      *         or cannot be resolved.
      */
-    explicit AudioFilesBase(std::string bookDir);
+    explicit AudioFilesBase(const std::string& bookDir);
 
     /**
      * @brief Destroys the AudioFilesBase instance.

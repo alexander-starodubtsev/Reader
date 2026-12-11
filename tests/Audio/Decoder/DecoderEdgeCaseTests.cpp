@@ -34,7 +34,7 @@ TEST_F(DecoderEdgeCaseTests, OneSampleWorthOfTime) {
     Decoder decoder(*audioFiles);
     auto samples = decoder.decodeNext(1.0 / 16000.0);
 
-    EXPECT_EQ(samples.size(), 1u);
+    EXPECT_EQ(samples.size(), 1U);
     EXPECT_NEAR(decoder.getPosition(), 1.0 / 16000.0, 1e-6);
 }
 
@@ -95,7 +95,7 @@ TEST_F(DecoderEdgeCaseTests, FileShorterThanOneTargetSample) {
     Decoder decoder(*audioFiles);
     auto samples = decoder.decodeNext(1.0);
 
-    EXPECT_LE(samples.size(), 2u);
+    EXPECT_LE(samples.size(), 2U);
     EXPECT_TRUE(decoder.finished());
 }
 
@@ -143,8 +143,9 @@ TEST_F(DecoderEdgeCaseTests, ManySmallChunksSumToTotal) {
     for (int i = 0; i < 200; ++i) {
         auto s = decoder.decodeNext(0.01);
         total += s.size();
-        if (decoder.finished())
+        if (decoder.finished()) {
             break;
+        }
     }
 
     EXPECT_NEAR(static_cast<double>(total) / 16000.0, 1.0, 0.02);
@@ -194,16 +195,17 @@ TEST_F(DecoderEdgeCaseTests, SamplesAreAllFiniteAndInRange) {
     std::vector<float> all;
     while (!decoder.finished()) {
         auto s = decoder.decodeNext(0.1);
-        if (s.empty() && decoder.finished())
+        if (s.empty() && decoder.finished()) {
             break;
+        }
         all.insert(all.end(), s.begin(), s.end());
     }
 
     ASSERT_FALSE(all.empty());
     for (float s : all) {
         EXPECT_TRUE(std::isfinite(s));
-        EXPECT_GE(s, -1.0f);
-        EXPECT_LE(s, 1.0f);
+        EXPECT_GE(s, -1.0F);
+        EXPECT_LE(s, 1.0F);
     }
 }
 

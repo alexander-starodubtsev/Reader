@@ -17,10 +17,11 @@ class AudioFilesBaseScanningTests : public AudioTestFixture {
         out.write(content.data(), static_cast<std::streamsize>(content.size()));
     }
 
-    std::vector<std::string> relPaths(AudioFilesBase& af) {
+    static std::vector<std::string> relPaths(AudioFilesBase& af) {
         std::vector<std::string> out;
-        for (const auto& fi : af.allFiles())
+        for (const auto& fi : af.allFiles()) {
             out.push_back(fi.relPath);
+        }
         return out;
     }
 };
@@ -121,7 +122,7 @@ TEST_F(AudioFilesBaseScanningTests, NaturalSortOrdersDigitSuffixes) {
     af.prepare();
 
     const auto paths = relPaths(af);
-    ASSERT_EQ(paths.size(), 3u);
+    ASSERT_EQ(paths.size(), 3U);
     EXPECT_EQ(paths[0], "chapter1.wav");
     EXPECT_EQ(paths[1], "chapter2.wav");
     EXPECT_EQ(paths[2], "chapter10.wav");
@@ -136,7 +137,7 @@ TEST_F(AudioFilesBaseScanningTests, NaturalSortIsCaseInsensitive) {
     af.prepare();
 
     const auto paths = relPaths(af);
-    ASSERT_EQ(paths.size(), 3u);
+    ASSERT_EQ(paths.size(), 3U);
     EXPECT_EQ(paths[0], "a.wav");
     EXPECT_EQ(paths[1], "B.wav");
     EXPECT_EQ(paths[2], "C.wav");
@@ -151,7 +152,7 @@ TEST_F(AudioFilesBaseScanningTests, NaturalSortAcrossSubdirectories) {
     af.prepare();
 
     const auto paths = relPaths(af);
-    ASSERT_EQ(paths.size(), 2u);
+    ASSERT_EQ(paths.size(), 2U);
     EXPECT_EQ(paths[0], "book.wav");
     EXPECT_EQ(paths[1], "subdir/extra.wav");
 }
@@ -167,7 +168,7 @@ TEST_F(AudioFilesBaseScanningTests, IndicesAreContiguousAndOrdered) {
     af.prepare();
 
     const auto files = af.allFiles();
-    ASSERT_EQ(files.size(), 5u);
+    ASSERT_EQ(files.size(), 5U);
     for (std::size_t i = 0; i < files.size(); ++i) {
         EXPECT_EQ(files[i].index, static_cast<int>(i));
     }

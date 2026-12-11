@@ -60,8 +60,9 @@ TEST_F(DecoderDeterminismTests, ChunkedDecodeAcrossFilesMatchesSingleCall) {
     std::vector<float> chunkedSamples;
     while (!chunked.finished()) {
         auto s = chunked.decodeNext(0.1);
-        if (s.empty() && chunked.finished())
+        if (s.empty() && chunked.finished()) {
             break;
+        }
         chunkedSamples.insert(chunkedSamples.end(), s.begin(), s.end());
     }
     auto singleSamples = single.decodeNext(10.0);
