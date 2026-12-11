@@ -106,7 +106,7 @@ find_package(SQLite3 REQUIRED)
 FetchContent_Declare(
     sqlite_modern_cpp
     GIT_REPOSITORY https://github.com/SqliteModernCpp/sqlite_modern_cpp.git
-    GIT_TAG master
+    GIT_TAG v3.2
     GIT_SHALLOW TRUE
 )
 
