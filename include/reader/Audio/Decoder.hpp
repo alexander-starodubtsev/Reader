@@ -42,7 +42,7 @@ class Decoder {
      * @throws std::runtime_error If the target format is invalid
      *         or decoder resources cannot be allocated.
      */
-    Decoder(AudioFilesBase& bd, AudioTarget target = AudioTarget::whisper());
+    Decoder(AudioFilesBase& audioFilesBase, AudioTarget target = AudioTarget::whisper());
 
     /**
      * @brief Destroys the decoder and releases allocated resources.
