@@ -246,72 +246,77 @@ struct Decoder::Impl {
 
     // ---------- reading and decoding frames ----------
 
+    enum class ReceiveStatus : std::uint8_t { FrameReceived, EndOfFile, NeedInput };
+
+    ReceiveStatus receiveFrame() {
+        int resultCode = avcodec_receive_frame(codec, frame);
+        if (resultCode == 0) {
+            return ReceiveStatus::FrameReceived;
+        }
+        if (resultCode == AVERROR_EOF) {
+            return ReceiveStatus::EndOfFile;
+        }
+        if (resultCode == AVERROR(EAGAIN)) {
+            return ReceiveStatus::NeedInput;
+        }
+
+        auto logger = Logging::Get();
+        logger->error("FFmpeg failed to receive decoded frame: file_index={}, error='{}'",
+                      currentFileIdx, avErr(resultCode));
+        throw std::runtime_error("Decoder: avcodec_receive_frame failed: " + avErr(resultCode));
+    }
+
+    void sendNextPacket() {
+        // Acquire a pending audio packet (or signal EOF to the decoder).
+        while (!hasPendingPkt_) {
+            int resultCode = av_read_frame(fmt, pkt);
+            if (resultCode == AVERROR_EOF) {
+                avcodec_send_packet(codec, nullptr); // signal EOF, go back to receive
+                return;
+            }
+            if (resultCode < 0) {
+                auto logger = Logging::Get();
+                logger->error("FFmpeg failed to read audio packet: file_index={}, error='{}'",
+                              currentFileIdx, avErr(resultCode));
+                throw std::runtime_error("Decoder: av_read_frame failed: " + avErr(resultCode));
+            }
+            if (pkt->stream_index != audioStreamIndex) {
+                av_packet_unref(pkt);
+                continue;
+            }
+            hasPendingPkt_ = true;
+        }
+
+        int resultCode = avcodec_send_packet(codec, pkt);
+        if (resultCode == 0) {
+            av_packet_unref(pkt);
+            hasPendingPkt_ = false;
+            return;
+        }
+        if (resultCode == AVERROR(EAGAIN)) {
+            // Codec input buffer full: keep the packet pending so we can retry
+            // after the caller has drained output via avcodec_receive_frame().
+            return;
+        }
+
+        av_packet_unref(pkt);
+        hasPendingPkt_ = false;
+        auto logger = Logging::Get();
+        logger->error("FFmpeg failed to send packet to decoder: file_index={}, error='{}'",
+                      currentFileIdx, avErr(resultCode));
+        throw std::runtime_error("Decoder: avcodec_send_packet failed: " + avErr(resultCode));
+    }
+
     bool readNextFrame() {
         while (true) {
-            int resultCode = avcodec_receive_frame(codec, frame);
-            if (resultCode == 0) {
+            switch (receiveFrame()) {
+            case ReceiveStatus::FrameReceived:
                 return true;
-            }
-            if (resultCode == AVERROR_EOF) {
+            case ReceiveStatus::EndOfFile:
                 return false;
-            }
-            if (resultCode != AVERROR(EAGAIN)) {
-                auto logger = Logging::Get();
-
-                logger->error("FFmpeg failed to receive decoded frame: file_index={}, error='{}'",
-                              currentFileIdx, avErr(resultCode));
-
-                throw std::runtime_error("Decoder: avcodec_receive_frame failed: " +
-                                         avErr(resultCode));
-            }
-
-            // We need another input - we read the packet and send it to the decoder
-            while (true) {
-                if (!hasPendingPkt_) {
-                    resultCode = av_read_frame(fmt, pkt);
-                    if (resultCode == AVERROR_EOF) {
-                        // Signal the decoder EOF, go to receive
-                        avcodec_send_packet(codec, nullptr);
-                        break;
-                    }
-                    if (resultCode < 0) {
-                        auto logger = Logging::Get();
-
-                        logger->error(
-                            "FFmpeg failed to read audio packet: file_index={}, error='{}'",
-                            currentFileIdx, avErr(resultCode));
-
-                        throw std::runtime_error("Decoder: av_read_frame failed: " +
-                                                 avErr(resultCode));
-                    }
-                    if (pkt->stream_index != audioStreamIndex) {
-                        av_packet_unref(pkt);
-                        continue;
-                    }
-                    hasPendingPkt_ = true;
-                }
-
-                resultCode = avcodec_send_packet(codec, pkt);
-                if (resultCode == 0) {
-                    av_packet_unref(pkt);
-                    hasPendingPkt_ = false;
-                    break; // sent, go to receive
-                }
-                if (resultCode == AVERROR(EAGAIN)) {
-                    // Codec buffer is full - first we need to do receive.
-                    // leave pkt, we'll try to send it next time
-                    break;
-                }
-                av_packet_unref(pkt);
-                hasPendingPkt_ = false;
-
-                auto logger = Logging::Get();
-
-                logger->error("FFmpeg failed to send packet to decoder: file_index={}, error='{}'",
-                              currentFileIdx, avErr(resultCode));
-
-                throw std::runtime_error("Decoder: avcodec_send_packet failed: " +
-                                         avErr(resultCode));
+            case ReceiveStatus::NeedInput:
+                sendNextPacket();
+                break;
             }
         }
     }
@@ -369,26 +374,13 @@ struct Decoder::Impl {
         }
 
         auto logger = Logging::Get();
-
         logger->debug("Audio seek requested: target={:.2f}s, exact={}, current_position={:.2f}s",
                       absTarget, exact, absPos);
 
         absTarget = std::max(absTarget, 0.0);
 
         if (absTarget >= totalTime_) {
-            logger->debug("Seek target exceeds audio duration: target={:.2f}s", absTarget);
-
-            pending_.clear();
-            closeFile();
-            absPos = totalTime_;
-            // Keep currentFilePos() consistent: if a file was previously open, point
-            // at the last file so the reported local position is within that file's
-            // duration. If we were fresh (currentFileIdx == -1) leave the sentinel
-            // untouched — "no file open" is a documented state.
-            if (currentFileIdx >= 0 && fileCount_ > 0) {
-                currentFileIdx = fileCount_ - 1;
-            }
-            finished_ = true;
+            seekPastEnd(absTarget);
             return;
         }
         if (fileCount_ == 0) {
@@ -398,28 +390,58 @@ struct Decoder::Impl {
         }
 
         auto [fileIdx, offset] = bd.locateByTime(absTarget);
-
         if (fileIdx < 0) {
             logger->error("Failed to locate audio file for seek: target={:.2f}s", absTarget);
-
             throw std::runtime_error("Decoder: locateByTime returned -1");
         }
-
         logger->debug("Seek target resolved: file_index={}, file_offset={:.2f}s", fileIdx, offset);
+
+        prepareDecoderForSeek(fileIdx, offset);
+
+        const double fileStart = bd.absoluteStartTime(fileIdx);
+        const double rate = static_cast<double>(target.sampleRate) * target.channels;
+
+        if (!exact) {
+            seekInexact(fileIdx, fileStart);
+        } else {
+            seekExact(fileIdx, fileStart, offset, rate);
+        }
+    }
+
+    void seekPastEnd(double absTarget) {
+        auto logger = Logging::Get();
+        logger->debug("Seek target exceeds audio duration: target={:.2f}s", absTarget);
+
+        pending_.clear();
+        closeFile();
+        absPos = totalTime_;
+        // Keep currentFilePos() consistent: if a file was previously open, point
+        // at the last file so the reported local position is within that file's
+        // duration. If we were fresh (currentFileIdx == -1) leave the sentinel
+        // untouched — "no file open" is a documented state.
+        if (currentFileIdx >= 0 && fileCount_ > 0) {
+            currentFileIdx = fileCount_ - 1;
+        }
+        finished_ = true;
+    }
+
+    void prepareDecoderForSeek(int fileIdx, double offset) {
+        auto logger = Logging::Get();
 
         pending_.clear();
         if (fileIdx != currentFileIdx || fmt == nullptr) {
             openFile(fileIdx);
         }
 
-        int64_t timestamp = static_cast<int64_t>(offset / av_q2d(timeBase));
-        int resultCode = av_seek_frame(fmt, audioStreamIndex, timestamp, AVSEEK_FLAG_BACKWARD);
+        const int64_t timestamp = static_cast<int64_t>(offset / av_q2d(timeBase));
+        const int resultCode =
+            av_seek_frame(fmt, audioStreamIndex, timestamp, AVSEEK_FLAG_BACKWARD);
         if (resultCode < 0) {
             logger->error("FFmpeg seek failed: file_index={}, target={:.2f}s, error='{}'", fileIdx,
                           offset, avErr(resultCode));
-
             throw std::runtime_error("Decoder: av_seek_frame failed: " + avErr(resultCode));
         }
+
         avcodec_flush_buffers(codec);
         if (swr_init(swr) < 0) {
             throw std::runtime_error("Decoder: swr_init after seek failed");
@@ -428,31 +450,33 @@ struct Decoder::Impl {
         av_frame_unref(frame);
         hasPendingPkt_ = false;
         finished_ = false;
+    }
 
-        double fileStart = bd.absoluteStartTime(fileIdx);
-        double rate = static_cast<double>(target.sampleRate) * target.channels;
-
-        if (!exact) {
-            // One frame - to find out where they actually got
-            if (!readNextFrame()) {
-                absPos = fileStart;
-                if (fileIdx + 1 >= fileCount_) {
-                    finished_ = true;
-                }
-                return;
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    void seekInexact(int fileIdx, double fileStart) {
+        // One frame — to find out where they actually got.
+        if (!readNextFrame()) {
+            absPos = fileStart;
+            if (fileIdx + 1 >= fileCount_) {
+                finished_ = true;
             }
-            double frameStart = (frame->pts != AV_NOPTS_VALUE)
-                                    ? static_cast<double>(frame->pts) * av_q2d(timeBase)
-                                    : 0.0;
-            pending_ = convertFrame(frame);
-            absPos = fileStart + frameStart;
             return;
         }
 
-        // exact: decode frames and discard samples to offset
+        const double frameStart = (frame->pts != AV_NOPTS_VALUE)
+                                      ? static_cast<double>(frame->pts) * av_q2d(timeBase)
+                                      : 0.0;
+        pending_ = convertFrame(frame);
+        absPos = fileStart + frameStart;
+    }
+
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    void seekExact(int fileIdx, double fileStart, double offset, double rate) {
         std::vector<float> buffer;
         double firstFrameStart = -1.0;
         bool reachedTarget = false;
+
+        // Decode frames until we have enough samples to reach `offset`.
         while (readNextFrame()) {
             if (firstFrameStart < 0.0) {
                 firstFrameStart = (frame->pts != AV_NOPTS_VALUE)
@@ -468,21 +492,31 @@ struct Decoder::Impl {
         }
 
         if (buffer.empty() || !reachedTarget) {
-            // EOF happened before the goal - let's give back what we managed to do
-            absPos = fileStart + (firstFrameStart > 0.0 ? firstFrameStart : 0.0) +
-                     (static_cast<double>(buffer.size()) / rate);
-
-            absPos = std::min(absPos, totalTime_);
-
-            pending_ = std::move(buffer);
-            if (absPos >= totalTime_) {
-                finished_ = true;
-            }
+            finalizePartialExactSeek(fileStart, firstFrameStart, buffer, rate);
             return;
         }
+        finalizeExactSeek(fileStart, offset, rate, buffer, firstFrameStart);
+    }
 
-        double dropSeconds = offset - firstFrameStart;
-        dropSeconds = std::max(dropSeconds, 0.0);
+    void finalizePartialExactSeek(double fileStart, double firstFrameStart,
+                                  std::vector<float>& buffer, double rate) {
+        // EOF happened before the goal — give back what we managed to decode.
+        absPos = fileStart + (firstFrameStart > 0.0 ? firstFrameStart : 0.0) +
+                 (static_cast<double>(buffer.size()) / rate);
+        absPos = std::min(absPos, totalTime_);
+
+        pending_ = std::move(buffer);
+        if (absPos >= totalTime_) {
+            finished_ = true;
+        }
+    }
+
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    void finalizeExactSeek(double fileStart, double offset, double rate, std::vector<float>& buffer,
+                           double firstFrameStart) {
+        auto logger = Logging::Get();
+
+        const double dropSeconds = std::max(offset - firstFrameStart, 0.0);
 
         size_t dropSamples = static_cast<size_t>(dropSeconds * rate);
         dropSamples -= dropSamples % target.channels; // align to frames
@@ -493,9 +527,8 @@ struct Decoder::Impl {
         absPos = std::min(absPos, totalTime_);
 
         logger->debug("Audio seek completed: file_index={}, position={:.2f}s, exact={}",
-                      currentFileIdx, absPos, exact);
+                      currentFileIdx, absPos, /* exact = */ true);
     }
-
     // ---------- decoding ----------
 
     std::vector<float> decode(double seconds) {
