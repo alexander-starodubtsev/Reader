@@ -53,64 +53,92 @@ std::string avErr(int errorCode) {
     return buf;
 }
 
+bool isDigitAt(const std::string& text, size_t pos) {
+    return std::isdigit(static_cast<unsigned char>(text[pos])) != 0;
+}
+
+size_t digitRunEnd(const std::string& text, size_t pos) {
+    while (pos < text.size() && isDigitAt(text, pos)) {
+        ++pos;
+    }
+    return pos;
+}
+
+// Skip leading zeros, but keep at least one digit ("000" → "0").
+size_t skipLeadingZeros(const std::string& text, size_t begin, size_t end) {
+    while (begin + 1 < end && text[begin] == '0') {
+        ++begin;
+    }
+    return begin;
+}
+
+// Compare two digit runs starting at `lhsPos` / `rhsPos` and advance both
+// past the runs. Returns <0, 0, >0.
+int compareNumericRuns(const std::string& lhs, size_t& lhsPos, const std::string& rhs,
+                       size_t& rhsPos) {
+    const size_t lhsEnd = digitRunEnd(lhs, lhsPos);
+    const size_t rhsEnd = digitRunEnd(rhs, rhsPos);
+
+    const size_t lhsStart = skipLeadingZeros(lhs, lhsPos, lhsEnd);
+    const size_t rhsStart = skipLeadingZeros(rhs, rhsPos, rhsEnd);
+
+    const size_t lhsLen = lhsEnd - lhsStart;
+    const size_t rhsLen = rhsEnd - rhsStart;
+
+    lhsPos = lhsEnd;
+    rhsPos = rhsEnd;
+
+    if (lhsLen != rhsLen) {
+        return lhsLen < rhsLen ? -1 : 1;
+    }
+    const int cmp = std::memcmp(lhs.data() + lhsStart, rhs.data() + rhsStart, lhsLen);
+    if (cmp < 0) {
+        return -1;
+    }
+    if (cmp > 0) {
+        return 1;
+    }
+    return 0;
+}
+
+// Compare one case-insensitive character and advance both cursors on a match.
+int compareCharsAndAdvance(const std::string& lhs, size_t& lhsPos, const std::string& rhs,
+                           size_t& rhsPos) {
+    const unsigned char lhsLower =
+        static_cast<unsigned char>(std::tolower(static_cast<unsigned char>(lhs[lhsPos])));
+    const unsigned char rhsLower =
+        static_cast<unsigned char>(std::tolower(static_cast<unsigned char>(rhs[rhsPos])));
+
+    if (lhsLower != rhsLower) {
+        return lhsLower < rhsLower ? -1 : 1;
+    }
+    ++lhsPos;
+    ++rhsPos;
+    return 0;
+}
+
 // ------------------------------------------------------------
 //  Natural sort: "file2" < "file10", "01" ~ "1"
 // ------------------------------------------------------------
 int naturalCompare(const std::string& lhs, const std::string& rhs) {
     size_t lhsPos = 0;
     size_t rhsPos = 0;
+
     while (lhsPos < lhs.size() && rhsPos < rhs.size()) {
-        unsigned char lhsChar = static_cast<unsigned char>(lhs[lhsPos]);
-        unsigned char rhsChar = static_cast<unsigned char>(rhs[rhsPos]);
-        bool lhsIsDigit = std::isdigit(lhsChar) != 0;
-        bool rhsIsDigit = std::isdigit(rhsChar) != 0;
-        if (lhsIsDigit && rhsIsDigit) {
-            size_t lhsDigitEnd = lhsPos;
-            size_t rhsDigitEnd = rhsPos;
-            while (lhsDigitEnd < lhs.size() &&
-                   (std::isdigit(static_cast<unsigned char>(lhs[lhsDigitEnd])) != 0)) {
-                ++lhsDigitEnd;
-            }
-            while (rhsDigitEnd < rhs.size() &&
-                   (std::isdigit(static_cast<unsigned char>(rhs[rhsDigitEnd])) != 0)) {
-                ++rhsDigitEnd;
-            }
-            size_t lhsSignificantStart = lhsPos;
-            size_t rhsSignificantStart = rhsPos;
-            while (lhsSignificantStart + 1 < lhsDigitEnd && lhs[lhsSignificantStart] == '0') {
-                ++lhsSignificantStart;
-            }
-            while (rhsSignificantStart + 1 < rhsDigitEnd && rhs[rhsSignificantStart] == '0') {
-                ++rhsSignificantStart;
-            }
-            size_t lhsLength = lhsDigitEnd - lhsSignificantStart;
-            size_t rhsLength = rhsDigitEnd - rhsSignificantStart;
-            if (lhsLength != rhsLength) {
-                return lhsLength < rhsLength ? -1 : 1;
-            }
-            int comparisonResult = std::memcmp(lhs.data() + lhsSignificantStart,
-                                               rhs.data() + rhsSignificantStart, lhsLength);
-            if (comparisonResult != 0) {
-                return comparisonResult < 0 ? -1 : 1;
-            }
-            lhsPos = lhsDigitEnd;
-            rhsPos = rhsDigitEnd;
-        } else {
-            unsigned char lhsLength = static_cast<unsigned char>(std::tolower(lhsChar));
-            unsigned char rhsLength = static_cast<unsigned char>(std::tolower(rhsChar));
-            if (lhsLength != rhsLength) {
-                return lhsLength < rhsLength ? -1 : 1;
-            }
-            ++lhsPos;
-            ++rhsPos;
+        const bool bothDigits = isDigitAt(lhs, lhsPos) && isDigitAt(rhs, rhsPos);
+
+        const int cmp = bothDigits ? compareNumericRuns(lhs, lhsPos, rhs, rhsPos)
+                                   : compareCharsAndAdvance(lhs, lhsPos, rhs, rhsPos);
+
+        if (cmp != 0) {
+            return cmp;
         }
     }
-    if (lhsPos < lhs.size()) {
+
+    if (lhsPos < lhs.size())
         return 1;
-    }
-    if (rhsPos < rhs.size()) {
+    if (rhsPos < rhs.size())
         return -1;
-    }
     return 0;
 }
 
