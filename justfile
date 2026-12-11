@@ -134,7 +134,7 @@ clean-release:
 # Generate documentation using Doxygen
 doc:
     cmake -S . -B build-docs -DREADER_BUILD_DOCS=ON
-    cmake --build build --target docs
+    cmake --build build-docs --target docs
 
 # ==========================================
 # Help
