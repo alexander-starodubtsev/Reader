@@ -135,10 +135,12 @@ int naturalCompare(const std::string& lhs, const std::string& rhs) {
         }
     }
 
-    if (lhsPos < lhs.size())
+    if (lhsPos < lhs.size()) {
         return 1;
-    if (rhsPos < rhs.size())
+    }
+    if (rhsPos < rhs.size()) {
         return -1;
+    }
     return 0;
 }
 
