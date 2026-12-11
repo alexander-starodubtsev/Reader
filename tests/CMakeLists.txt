@@ -10,7 +10,7 @@ FetchContent_MakeAvailable(googletest)
 
 include(GoogleTest)
 
-# Общие include-директории для тестов
+# Common include directories for tests
 add_library(TestCommon INTERFACE)
 
 target_include_directories(TestCommon INTERFACE
@@ -18,7 +18,7 @@ target_include_directories(TestCommon INTERFACE
     ${PROJECT_SOURCE_DIR}/tests
 )
 
-# Общий main для всех тестов
+# Common main for all tests
 add_library(TestMain STATIC
     main.cpp
 )
@@ -29,5 +29,5 @@ target_link_libraries(TestMain PUBLIC
     spdlog::spdlog
 )
 
-# Подключаем тестовые директории
+# Include test directories
 add_subdirectory(Audio)
