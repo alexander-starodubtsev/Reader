@@ -80,6 +80,10 @@ format:
 check-format:
     find src include tests -type f \( -name '*.cpp' -o -name '*.hpp' -o -name '*.h' -o -name '*.cc' -o -name '*.cxx' \) -print0 2>/dev/null | xargs -0 clang-format --dry-run --Werror
 
+# cppcheck all project
+cppcheck:
+    cppcheck --enable=all src/ include/ tests/
+
 # ==========================================
 # Static analysis
 # ==========================================
