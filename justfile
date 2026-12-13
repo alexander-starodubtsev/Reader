@@ -1,3 +1,4 @@
+
 # ==========================================
 # Project: Reader
 # ==========================================
@@ -8,51 +9,115 @@ set shell := ["bash", "-cu"]
 # Default
 # ==========================================
 
-# Show all available commands
 default:
     @just --list
+
+# ==========================================
+# Conan
+# ==========================================
+
+# Install Debug dependencies
+conan-debug:
+    conan install . \
+        -of build/conan/Debug \
+        -s build_type=Debug \
+        --build=missing
+
+# Install Release dependencies
+conan-release:
+    conan install . \
+        -of build/conan/Release \
+        -s build_type=Release \
+        --build=missing
+
+# Install dependencies for all configurations
+conan: conan-debug conan-release
 
 # ==========================================
 # Configuration
 # ==========================================
 
-# Configure Debug build
+# Configure Debug
 configure:
     cmake --preset debug
 
-# Configure Release build
+# Configure Release
 configure-release:
     cmake --preset release
+
+# Configure RelWithDebInfo
+configure-relwithdebinfo:
+    cmake --preset relwithdebinfo
+
+# Configure MinSizeRel
+configure-minsizerel:
+    cmake --preset minsizerel
+
+# Configure tests
+configure-tests:
+    cmake --preset tests
+
+# Configure documentation
+configure-docs:
+    cmake --preset docs
+
+# Configure everything
+configure-full:
+    cmake --preset full
 
 # ==========================================
 # Build
 # ==========================================
 
-# Build Debug version
+# Build Debug
 build: configure
     cmake --build --preset debug --parallel
 
-# Build Release version
+# Build Release
 build-release: configure-release
     cmake --build --preset release --parallel
 
-# Rebuild Debug from scratch
-rebuild: configure
+# Build RelWithDebInfo
+build-relwithdebinfo: configure-relwithdebinfo
+    cmake --build --preset relwithdebinfo --parallel
+
+# Build MinSizeRel
+build-minsizerel: configure-minsizerel
+    cmake --build --preset minsizerel --parallel
+
+# Build with tests
+build-tests: configure-tests
+    cmake --build --preset tests --parallel
+
+# Build documentation
+build-docs: configure-docs
+    cmake --build --preset docs --parallel
+
+# Build everything
+build-full: configure-full
+    cmake --build --preset full --parallel
+
+# ==========================================
+# Rebuild
+# ==========================================
+
+# Rebuild Debug
+rebuild:
     cmake --build --preset debug --clean-first --parallel
 
-# Rebuild Release from scratch
-rebuild-release: configure-release
+# Rebuild Release
+rebuild-release:
     cmake --build --preset release --clean-first --parallel
 
 # ==========================================
 # Run
 # ==========================================
 
-# Build and run Debug version
+# Build and run Debug
 run: build
     ./build/debug/src/Reader
 
-# Build and run Release version
+# Build and run Release
 run-release: build-release
     ./build/release/src/Reader
 
@@ -61,51 +126,102 @@ run-release: build-release
 # ==========================================
 
 # Run Debug tests
-test: build
-    ctest --preset debug
+test: build-tests
+    ctest --preset tests
 
 # Run Release tests
-test-release: build-release
-    ctest --preset release
+test-release: conan-release
+    cmake --preset tests-release
+    cmake --build --preset tests-release --parallel
+    ctest --preset tests-release
 
 # ==========================================
-# Code formatting
+# Sanitizers
+# ==========================================
+
+# AddressSanitizer
+asan:
+    cmake --preset asan
+    cmake --build --preset asan --parallel
+    ctest --preset asan
+
+# UndefinedBehaviorSanitizer
+ubsan:
+    cmake --preset ubsan
+    cmake --build --preset ubsan --parallel
+    ctest --preset ubsan
+
+# ThreadSanitizer
+tsan:
+    cmake --preset tsan
+    cmake --build --preset tsan --parallel
+    ctest --preset tsan
+
+# MemorySanitizer
+msan:
+    cmake --preset msan
+    cmake --build --preset msan --parallel
+    ctest --preset msan
+
+# ASan + UBSan
+asan-ubsan:
+    cmake --preset asan-ubsan
+    cmake --build --preset asan-ubsan --parallel
+    ctest --preset asan-ubsan
+
+# ==========================================
+# Documentation
+# ==========================================
+
+# Generate Doxygen documentation
+doc: build-docs
+
+# ==========================================
+# Code Formatting
 # ==========================================
 
 # Format all C++ source files
 format:
-    find src include tests -type f \( -name '*.cpp' -o -name '*.hpp' -o -name '*.h' -o -name '*.cc' -o -name '*.cxx' \) -print0 2>/dev/null | xargs -0 clang-format -i
+    find src include tests -type f \( -name '*.cpp' -o -name '*.hpp' -o -name '*.h' -o -name '*.cc' -o -name '*.cxx' \) -print0 2>/dev/null | xargs -0 -r clang-format -i
 
 # Check C++ formatting
 check-format:
-    find src include tests -type f \( -name '*.cpp' -o -name '*.hpp' -o -name '*.h' -o -name '*.cc' -o -name '*.cxx' \) -print0 2>/dev/null | xargs -0 clang-format --dry-run --Werror
+    find src include tests -type f \( -name '*.cpp' -o -name '*.hpp' -o -name '*.h' -o -name '*.cc' -o -name '*.cxx' \) -print0 2>/dev/null | xargs -0 -r clang-format --dry-run --Werror
 
-# cppcheck all project
+# ==========================================
+# Static Analysis
+# ==========================================
+
+# Run cppcheck
 cppcheck:
     cppcheck --enable=all src/ include/ tests/
 
-# ==========================================
-# Static analysis
-# ==========================================
-
 # Run clang-tidy
-lint: build
-    find src include tests -type f \( -name '*.cpp' -o -name '*.cc' -o -name '*.cxx' \) -print0 2>/dev/null | xargs -0 clang-tidy -p build/debug
+lint: configure
+    find src include tests -type f \( -name '*.cpp' -o -name '*.cc' -o -name '*.cxx' \) -print0 2>/dev/null | xargs -0 -r clang-tidy -p build/debug
 
-# Automatically fix clang-tidy issues and format code
-fix: build
-    find src include tests -type f \( -name '*.cpp' -o -name '*.cc' -o -name '*.cxx' \) -print0 | xargs -0 -r clang-tidy -p build/debug --fix
+# Automatically fix clang-tidy issues
+fix: configure
+    find src include tests -type f \( -name '*.cpp' -o -name '*.cc' -o -name '*.cxx' \) -print0 2>/dev/null | xargs -0 -r clang-tidy -p build/debug --fix
     just format
 
 # ==========================================
-# Quality checks
+# Coverage
 # ==========================================
 
-# Run tests and formatting checks
+# Coverage placeholder (requires coverage preset)
+coverage:
+    @echo "Coverage preset has not been configured yet."
+
+# ==========================================
+# Quality Checks
+# ==========================================
+
+# Tests + formatting
 check: test check-format
 
-# Run all quality checks
-verify: check lint
+# All quality checks
+verify: check lint cppcheck
 
 # ==========================================
 # Installation
@@ -114,6 +230,19 @@ verify: check lint
 # Install Release version
 install: build-release
     cmake --install build/release
+
+# ==========================================
+# sccache
+# ==========================================
+
+# Show sccache statistics
+cache-stats:
+    sccache --show-stats
+
+# Clear sccache cache
+cache-clear:
+    sccache --stop-server
+    sccache --zero-stats
 
 # ==========================================
 # Cleanup
@@ -132,23 +261,12 @@ clean-release:
     cmake -E rm -rf build/release
 
 # ==========================================
-# Documentation
-# ==========================================
-
-# Generate documentation using Doxygen
-doc:
-    cmake -S . -B build-docs -DREADER_BUILD_DOCS=ON
-    cmake --build build-docs --target docs
-
-# ==========================================
 # Help
 # ==========================================
 
-# List all available commands
 list:
     @just --list
 
-# Show recipe names
 summary:
     @just --summary
 
@@ -156,7 +274,6 @@ summary:
 # Main
 # ==========================================
 
-# Build and run the project
 all: run
 
 # ==========================================
