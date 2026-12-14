@@ -1,4 +1,3 @@
-
 # ==========================================
 # Project: Reader
 # ==========================================
@@ -31,7 +30,13 @@ conan-release:
         --build=missing
 
 # Install dependencies for all configurations
-conan: conan-debug conan-release
+conan:
+    conan install . \
+    --profile:host=default \
+    --profile:build=default \
+    --profile:host=profiles/audio-player \
+    --output-folder=build \
+    --build=missing
 
 # ==========================================
 # Configuration

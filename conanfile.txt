@@ -1,0 +1,8 @@
+[requires]
+sqlite3/3.46.0
+spdlog/1.14.1
+ffmpeg/9.0.2
+
+[generators]
+CMakeDeps
+CMakeToolchain

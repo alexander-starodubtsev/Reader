@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.25)
 
 project(Reader
     VERSION 1.0.0
@@ -8,27 +8,27 @@ project(Reader
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# C++ standard
+# ============================================
+# C++ Standard
+# ============================================
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# ============================================
 # Options
+# ============================================
+
 option(READER_BUILD_TESTS "Build tests" OFF)
-
-include(FetchContent)
-
+option(READER_BUILD_DOCS "Build documentation" OFF)
 
 # ============================================
 # Doxygen
 # ============================================
 
-option(READER_BUILD_DOCS "Build documentation" OFF)
-
 if(READER_BUILD_DOCS)
-    # ============================================
-    # doxygen-awesome-css
-    # ============================================
+    include(FetchContent)
 
     FetchContent_Declare(
         doxygen-awesome-css
@@ -38,11 +38,11 @@ if(READER_BUILD_DOCS)
 
     FetchContent_MakeAvailable(doxygen-awesome-css)
 
-    # Get the downloaded source directory
     FetchContent_GetProperties(
         doxygen-awesome-css
         SOURCE_DIR AWESOME_CSS_DIR
     )
+
     find_package(Doxygen REQUIRED)
 
     set(DOXYFILE_IN
@@ -68,49 +68,28 @@ if(READER_BUILD_DOCS)
 endif()
 
 # ============================================
-# FFmpeg
+# Dependencies
 # ============================================
 
-find_package(PkgConfig REQUIRED)
-
-pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET
-    libavformat
-    libavcodec
-    libavutil
-    libswresample
-    libswscale
-)
-
-# ============================================
-# spdlog
-# ============================================
-
-FetchContent_Declare(
-    spdlog
-    GIT_REPOSITORY https://github.com/gabime/spdlog.git
-    GIT_TAG v1.15.3
-)
-
-FetchContent_MakeAvailable(spdlog)
-
-# ============================================
-# SQLite3
-# ============================================
-
+find_package(spdlog REQUIRED)
 find_package(SQLite3 REQUIRED)
+find_package(ffmpeg REQUIRED)
+# find_package(Qt6 REQUIRED COMPONENTS
+#     Core
+#     Widgets
+#     Multimedia
+# )
 
 # ============================================
 # sqlite_modern_cpp
 # ============================================
 
-FetchContent_Declare(
-    sqlite_modern_cpp
-    GIT_REPOSITORY https://github.com/SqliteModernCpp/sqlite_modern_cpp.git
-    GIT_TAG v3.2
-    GIT_SHALLOW TRUE
-)
+add_library(sqlite_modern_cpp INTERFACE)
 
-FetchContent_MakeAvailable(sqlite_modern_cpp)
+target_include_directories(sqlite_modern_cpp
+    INTERFACE
+        ${CMAKE_CURRENT_SOURCE_DIR}/external/sqlite_modern_cpp/hdr
+)
 
 # ============================================
 # whisper.cpp
