@@ -15,8 +15,6 @@ target_link_libraries(reader_audio
         SQLite::SQLite3
         whisper
         spdlog::spdlog
-)
-
-target_include_directories(reader_audio PRIVATE
-    ${sqlite_modern_cpp_SOURCE_DIR}/hdr
+    PRIVATE
+        sqlite_modern_cpp
 )

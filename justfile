@@ -18,25 +18,22 @@ default:
 # Install Debug dependencies
 conan-debug:
     conan install . \
-        -of build/conan/Debug \
-        -s build_type=Debug \
+        -pr:h=default \
+        -pr:b=default \
+        -s:h build_type=Debug \
+        -of=build/conan/debug \
+        -c tools.system.package_manager:mode=install \
         --build=missing
 
 # Install Release dependencies
 conan-release:
     conan install . \
-        -of build/conan/Release \
-        -s build_type=Release \
+        -pr:h=default \
+        -pr:b=default \
+        -s:h build_type=Release \
+        -of=build/conan/release \
+        -c tools.system.package_manager:mode=install \
         --build=missing
-
-# Install dependencies for all configurations
-conan:
-    conan install . \
-    --profile:host=default \
-    --profile:build=default \
-    --profile:host=profiles/audio-player \
-    --output-folder=build \
-    --build=missing
 
 # ==========================================
 # Configuration
@@ -293,3 +290,5 @@ alias f := format
 alias cf := check-format
 alias c := clean
 alias rb := rebuild
+alias cond := conan-debug
+alias conr := conan-release

@@ -12,7 +12,7 @@
             "hidden": true,
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build/${presetName}",
-            "toolchainFile": "${sourceDir}/build/conan_toolchain.cmake",
+            "toolchainFile": "${sourceDir}/build/conan/${presetName}/conan_toolchain.cmake",
 
             "cacheVariables": {
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
