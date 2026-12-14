@@ -12,7 +12,7 @@ target_include_directories(reader_audio
 target_link_libraries(reader_audio
     PUBLIC
         ffmpeg::ffmpeg
-        SQLite3::SQLite3
+        SQLite::SQLite3
         whisper
         spdlog::spdlog
 )
