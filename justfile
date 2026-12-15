@@ -23,6 +23,7 @@ conan-debug:
         -s:h build_type=Debug \
         -of=build/conan/debug \
         -c tools.system.package_manager:mode=install \
+        -c tools.system.package_manager:sudo=True \
         --build=missing
 
 # Install Release dependencies

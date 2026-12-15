@@ -24,6 +24,7 @@ jobs:
       - name: Install tools
         run: |
           pipx install conan
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*msprod*
           sudo apt-get update
           sudo apt-get install -y ccache ninja-build just
 
@@ -35,11 +36,11 @@ jobs:
           restore-keys: |
             conan-linux-Debug-
 
-      - name: Detect Conan profile and install dependencies
+      - name: Install Conan dependencies
         run: |
           conan profile detect --force
           just conan-debug
 
-      - name: Run tests
+      - name: Build and run tests
         run: |
           just test
