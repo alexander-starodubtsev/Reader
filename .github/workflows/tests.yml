@@ -26,7 +26,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y ccache ninja-build
 
       - name: Restore Conan cache
-        id: conan-cache
+        id: conan-cache-linux
         uses: actions/cache/restore@v4
         with:
           path: ~/.conan2
@@ -41,7 +41,10 @@ jobs:
 
       - name: Configure, Build and Test
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          TOOLCHAIN=$(find build -name "conan_toolchain.cmake" | head -n 1)
+          echo "Using toolchain: $TOOLCHAIN"
+          test -n "$TOOLCHAIN"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN"
           cmake --build build -j 4
           ctest --test-dir build --output-on-failure
 
@@ -50,7 +53,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ~/.conan2
-          key: ${{ steps.conan-cache.outputs.cache-primary-key }}
+          key: ${{ steps.conan-cache-linux.outputs.cache-primary-key }}
 
   windows:
     needs: linux
@@ -68,7 +71,7 @@ jobs:
           choco install sccache ninja -y
 
       - name: Restore Conan cache
-        id: conan-cache
+        id: conan-cache-windows
         uses: actions/cache/restore@v4
         with:
           path: ~/.conan2
@@ -82,8 +85,12 @@ jobs:
           conan install . --output-folder=build --build=missing -s build_type=Release -c tools.system.package_manager:mode=install
 
       - name: Configure, Build and Test
+        shell: bash
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          TOOLCHAIN=$(find build -name "conan_toolchain.cmake" | head -n 1)
+          echo "Using toolchain: $TOOLCHAIN"
+          test -n "$TOOLCHAIN"
+          cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN"
           cmake --build build --config Release -j 4
           ctest --test-dir build --output-on-failure -C Release
 
@@ -92,7 +99,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ~/.conan2
-          key: ${{ steps.conan-cache.outputs.cache-primary-key }}
+          key: ${{ steps.conan-cache-windows.outputs.cache-primary-key }}
 
   macos:
     needs: windows
@@ -110,7 +117,7 @@ jobs:
           brew install ccache ninja
 
       - name: Restore Conan cache
-        id: conan-cache
+        id: conan-cache-macos
         uses: actions/cache/restore@v4
         with:
           path: ~/.conan2
@@ -125,7 +132,10 @@ jobs:
 
       - name: Configure, Build and Test
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          TOOLCHAIN=$(find build -name "conan_toolchain.cmake" | head -n 1)
+          echo "Using toolchain: $TOOLCHAIN"
+          test -n "$TOOLCHAIN"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN"
           cmake --build build -j 4
           ctest --test-dir build --output-on-failure
 
@@ -134,4 +144,4 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ~/.conan2
-          key: ${{ steps.conan-cache.outputs.cache-primary-key }}
+          key: ${{ steps.conan-cache-macos.outputs.cache-primary-key }}
