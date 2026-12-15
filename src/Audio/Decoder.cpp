@@ -605,7 +605,7 @@ struct Decoder::Impl {
             size_t take = std::min(need, frameBuffer.size());
 
             out.insert(out.end(), frameBuffer.begin(),
-                       std::next(frameBuffer.begin(), static_cast<std::ptrdiff_t>(take)));
+                       frameBuffer.begin() + static_cast<std::ptrdiff_t>(take));
             if (take < frameBuffer.size()) {
                 pending_.insert(pending_.end(),
                                 frameBuffer.begin() +
