@@ -19,7 +19,14 @@
                 "CMAKE_CXX_STANDARD": "20",
                 "CMAKE_CXX_STANDARD_REQUIRED": "ON",
                 "CMAKE_CXX_EXTENSIONS": "OFF",
-                "CMAKE_CXX_COMPILER_LAUNCHER": "sccache"
+                "CMAKE_CXX_COMPILER_LAUNCHER": {
+                    "type": "STRING",
+                    "value": "sccache"
+                },
+                "CMAKE_C_COMPILER_LAUNCHER": {
+                    "type": "STRING",
+                    "value": "sccache"
+                }
             }
         },
 
@@ -67,6 +74,7 @@
             "name": "tests",
             "displayName": "Debug + Tests",
             "inherits": "debug",
+            "toolchainFile": "${sourceDir}/build/conan/debug/conan_toolchain.cmake",
 
             "cacheVariables": {
                 "READER_BUILD_TESTS": "ON"
