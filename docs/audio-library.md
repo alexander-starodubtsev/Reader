@@ -10,13 +10,10 @@ transcription of selected audio segments.
 
 ### 2.1. Initialization
 
-Before using the library, include the required header files:
+Before using the library, include the required header file:
 
 ```cpp
-#include <reader/Audio/AudioFilesBase.hpp>
-#include <reader/Audio/AudioTarget.hpp>
-#include <reader/Audio/AudioTranscriber.hpp>
-#include <reader/Audio/Decoder.hpp>
+#include "reader/Audio/Audio.hpp"
 ```
 
 The library requires an audiobook directory containing supported audio files.
@@ -208,7 +205,8 @@ std::string text = transcriber.transcribeSamples(samples);
 std::cout << text << std::endl;
 ```
 
-This example retrieves 30 seconds of audio starting at the specified position and sends it
+This example retrieves 30 seconds of audio starting at the specified position and sends
+it
 to Whisper.
 
 Processing Long Audio Files
@@ -234,6 +232,96 @@ while (!decoder.finished()) {
 ```
 
 Each chunk is decoded and transcribed independently.
+
+#### Language Detection and Selection
+
+The `AudioTranscriber` automatically detects the spoken language during the first call to
+`transcribeSamples()`.
+
+Once detected, the language is cached and reused for subsequent transcription calls. This
+avoids repeated language detection when processing multiple audio segments.
+
+You can retrieve the currently active language using `getLanguage()`.
+
+```cpp
+std::vector<float> samples = decoder.decodeNext(10.0);
+
+std::string text = transcriber.transcribeSamples(samples);
+
+std::string language = transcriber.getLanguage();
+
+std::cout << "Detected language: " << language << std::endl;
+std::cout << text << std::endl;
+```
+
+The language is returned as an ISO-639-1 language code, such as `"en"` or `"ru"`.
+
+You can also manually specify the transcription language using `changeLanguage()`.
+
+```cpp
+transcriber.changeLanguage("ru");
+```
+
+After setting the language, Whisper will use the specified language for subsequent
+transcription calls instead of automatically detecting it.
+
+Language codes are case-insensitive.
+
+To reset the language and enable automatic detection again, pass an empty string to
+`changeLanguage()`:
+
+```cpp
+transcriber.changeLanguage("");
+```
+
+The language will be automatically detected again during the next call to
+`transcribeSamples()` and cached for subsequent calls.
+
+**Transcribing Selected Audio Segments**
+
+The decoder and transcriber can be used together to transcribe specific parts of an
+audiobook.
+
+For example, to transcribe a segment starting at 120 seconds:
+
+```cpp
+decoder.seekTo(120.0);
+
+auto samples = decoder.decodeNext(30.0);
+
+std::string text = transcriber.transcribeSamples(samples);
+
+std::cout << text << std::endl;
+```
+
+This example retrieves 30 seconds of audio starting at the specified position and sends
+it to Whisper.
+
+**Processing Long Audio Files**
+
+For longer recordings, audio can be processed in smaller chunks.
+
+A 30-second chunk size is a suitable choice for Whisper processing.
+
+```cpp
+constexpr double chunkDuration = 30.0;
+
+while (!decoder.finished()) {
+    auto samples = decoder.decodeNext(chunkDuration);
+
+    if (samples.empty()) {
+        break;
+    }
+
+    std::string text = transcriber.transcribeSamples(samples);
+
+    std::cout << text << std::endl;
+}
+```
+
+Each chunk is decoded and transcribed independently. The detected language is
+automatically reused across chunks, ensuring consistent language settings throughout the
+recording.
 
 ### 2.4. Complete Examples
 
@@ -395,17 +483,17 @@ decoder.
 
 Methods
 
-| Method                                            | Description                                                          |
-| ------------------------------------------------- | -------------------------------------------------------------------- |
+| Method                                            | Description                                                           |
+| ------------------------------------------------- | --------------------------------------------------------------------- |
 | `decodeNext(double seconds)`                      | Decodes the next requested number of seconds. Returns audio samples. |
-| `jump_forward(double seconds, bool exact = true)` | Moves forward relative to the current position.                      |
-| `jump_back(double seconds, bool exact = true)`    | Moves backward relative to the current position.                     |
-| `seekTo(double absSeconds, bool exact = true)`    | Moves to an absolute position in the audiobook.                      |
-| `reset()`                                         | Returns to the beginning of the audiobook.                           |
-| `finished()`                                      | Checks whether the end of the audiobook has been reached.            |
-| `getPosition()`                                   | Returns the current absolute position in seconds.                    |
-| `totalTime()`                                     | Returns the total audiobook duration in seconds.                     |
-| `currentFilePos()`                                | Returns the current file index and relative position.                |
+| `jump_forward(double seconds, bool exact = true)` | Moves forward relative to the current position.                       |
+| `jump_back(double seconds, bool exact = true)`    | Moves backward relative to the current position.                      |
+| `seekTo(double absSeconds, bool exact = true)`    | Moves to an absolute position in the audiobook.                       |
+| `reset()`                                         | Returns to the beginning of the audiobook.                            |
+| `finished()`                                      | Checks whether the end of the audiobook has been reached.             |
+| `getPosition()`                                   | Returns the current absolute position in seconds.                     |
+| `totalTime()`                                     | Returns the total audiobook duration in seconds.                      |
+| `currentFilePos()`                                | Returns the current file index and relative position.                 |
 
 Destructor and Copying
 
@@ -433,8 +521,8 @@ Throws `std::runtime_error` if the model cannot be initialized.
 
 Methods
 
-| Method                                                 | Description                                                            |
-| ------------------------------------------------------ | ---------------------------------------------------------------------- |
+| Method                                                 | Description                                                             |
+| ------------------------------------------------------ | ----------------------------------------------------------------------- |
 | `transcribeSamples(const std::vector<float>& samples)` | Transcribes audio samples and returns the recognized text as a string. |
 
 Destructor and Copying
@@ -503,7 +591,8 @@ Decoder
 AudioFilesBase
 
 - Public methods use internal synchronization.
-- Multiple decoder instances can safely access the same database object through its public
+- Multiple decoder instances can safely access the same database object through its
+public
 interface.
 
 AudioTranscriber
