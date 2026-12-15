@@ -204,6 +204,7 @@ cppcheck:
     --file-filter='include/*' \
     --inline-suppr \
     --suppress=missingIncludeSystem \
+    --suppress=preprocessorErrorDirective:external/* \
     --error-exitcode=1
 
 # Run clang-tidy
