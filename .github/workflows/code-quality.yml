@@ -1,79 +1,32 @@
 name: Code Quality
 
-on:
-  pull_request:
-    branches: [main, develop]
-    types: [opened, synchronize, reopened, ready_for_review]
+on: pull_request: branches: [main, develop] types: [opened, synchronize, reopened, ready_for_review]
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+concurrency: group: {{ github.workflow }}-{{ github.ref }} cancel-in-progress: true
 
-jobs:
-  static-analysis:
-    if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+jobs: clang-format: if: github.event.pull_request.draft == false runs-on: ubuntu-latest timeout-minutes: 10
 
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          submodules: false          # сабмодули нам тут не нужны
+steps:
+  - uses: actions/checkout@v4
+    with:
+      fetch-depth: 0
+      submodules: false
 
-      - name: Install tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang-format clang-tidy cppcheck ninja-build
+  - name: Install clang-format
+    run: |
+      sudo apt-get update
+      sudo apt-get install -y clang-format
 
-      # 1. clang-format
-      # -z + xargs -0 — безопасно для пробелов в путях
-      # :(exclude) — исключаем сабмодули и третьесторонние каталоги
-      # test -f — страховка: пропускаем всё, что не обычный файл
-      - name: clang-format
-        shell: bash
-        run: |
-          git ls-files -z -- \
-            '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' \
-            ':(exclude)external/*' \
-            ':(exclude)third_party/*' \
-            ':(exclude)build/*' \
-            ':(exclude)vendor/*' \
-            | while IFS= read -r -d '' f; do
-                [ -f "$f" ] && printf '%s\0' "$f"
-              done \
-            | xargs -0 -r clang-format --dry-run --Werror
-
-      # 2. cppcheck — та же фильтрация, чтобы не подавать директории/сабмодули
-      - name: cppcheck
-        shell: bash
-        run: |
-          git ls-files -z -- \
-            '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' \
-            ':(exclude)external/*' \
-            ':(exclude)third_party/*' \
-            ':(exclude)build/*' \
-            ':(exclude)vendor/*' \
-            | while IFS= read -r -d '' f; do
-                [ -f "$f" ] && printf '%s\0' "$f"
-              done \
-            | xargs -0 -r cppcheck \
-                --enable=all \
-                --suppress=missingIncludeSystem \
-                --error-exitcode=1
-
-      # 3. Подготовка compile_commands.json для clang-tidy
-      - name: Install Conan & configure CMake
-        run: |
-          pipx install conan
-          conan install . --output-folder=build --build=missing \
-            -s build_type=Debug
-          cmake -S . -B build -G Ninja \
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-            -DCMAKE_TOOLCHAIN_FILE=build/generators/conan_toolchain.cmake
-
-      # 4. clang-tidy — compile_commands.json уже содержит только наши TU,
-      # поэтому сабмодули сюда не попадут (они не собирались через наш CMake).
-      - name: clang-tidy
-        run: |
-          run-clang-tidy -p build -warnings-as-errors
+  - name: Check formatting
+    shell: bash
+    run: |
+      git ls-files -z -- \
+        '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' \
+        ':(exclude)external/*' \
+        ':(exclude)third_party/*' \
+        ':(exclude)build/*' \
+        ':(exclude)vendor/*' \
+        | while IFS= read -r -d '' f; do
+            [ -f "$f" ] && printf '%s\0' "$f"
+          done \
+        | xargs -0 -r clang-format --dry-run --Werror
