@@ -1,32 +1,48 @@
 name: Code Quality
 
-on: pull_request: branches: [main, develop] types: [opened, synchronize, reopened, ready_for_review]
+on:
+  pull_request:
+    branches:
+      - main
+      - develop
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
 
-concurrency: group: {{ github.workflow }}-{{ github.ref }} cancel-in-progress: true
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
-jobs: clang-format: if: github.event.pull_request.draft == false runs-on: ubuntu-latest timeout-minutes: 10
+jobs:
+  clang-format:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
 
-steps:
-  - uses: actions/checkout@v4
-    with:
-      fetch-depth: 0
-      submodules: false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: false
 
-  - name: Install clang-format
-    run: |
-      sudo apt-get update
-      sudo apt-get install -y clang-format
+      - name: Install clang-format
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format
 
-  - name: Check formatting
-    shell: bash
-    run: |
-      git ls-files -z -- \
-        '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' \
-        ':(exclude)external/*' \
-        ':(exclude)third_party/*' \
-        ':(exclude)build/*' \
-        ':(exclude)vendor/*' \
-        | while IFS= read -r -d '' f; do
-            [ -f "$f" ] && printf '%s\0' "$f"
-          done \
-        | xargs -0 -r clang-format --dry-run --Werror
+      - name: Check formatting
+        shell: bash
+        run: |
+          git ls-files -z -- \
+            '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' \
+            ':(exclude)external/*' \
+            ':(exclude)third_party/*' \
+            ':(exclude)build/*' \
+            ':(exclude)vendor/*' \
+            | while IFS= read -r -d '' f; do
+                [ -f "$f" ] && printf '%s\0' "$f"
+              done \
+            | xargs -0 -r clang-format --dry-run --Werror
