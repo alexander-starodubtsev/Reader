@@ -25,6 +25,15 @@ jobs:
           pipx install conan
           sudo apt-get update && sudo apt-get install -y ccache ninja-build
 
+      - name: Restore Conan cache
+        id: conan-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.conan2
+          key: conan-linux-Release-${{ hashFiles('**/conanfile.py', '**/conanfile.txt', '**/conan.lock') }}
+          restore-keys: |
+            conan-linux-Release-
+
       - name: Conan install
         run: |
           conan profile detect --force
@@ -35,6 +44,13 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build -j 4
           ctest --test-dir build --output-on-failure
+
+      - name: Save Conan cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.conan2
+          key: ${{ steps.conan-cache.outputs.cache-primary-key }}
 
   windows:
     needs: linux
@@ -51,6 +67,15 @@ jobs:
           pipx install conan
           choco install sccache ninja -y
 
+      - name: Restore Conan cache
+        id: conan-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.conan2
+          key: conan-windows-Release-${{ hashFiles('**/conanfile.py', '**/conanfile.txt', '**/conan.lock') }}
+          restore-keys: |
+            conan-windows-Release-
+
       - name: Conan install
         run: |
           conan profile detect --force
@@ -61,6 +86,13 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build --config Release -j 4
           ctest --test-dir build --output-on-failure -C Release
+
+      - name: Save Conan cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.conan2
+          key: ${{ steps.conan-cache.outputs.cache-primary-key }}
 
   macos:
     needs: windows
@@ -77,6 +109,15 @@ jobs:
           pipx install conan
           brew install ccache ninja
 
+      - name: Restore Conan cache
+        id: conan-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.conan2
+          key: conan-macos-Release-${{ hashFiles('**/conanfile.py', '**/conanfile.txt', '**/conan.lock') }}
+          restore-keys: |
+            conan-macos-Release-
+
       - name: Conan install
         run: |
           conan profile detect --force
@@ -87,3 +128,10 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build -j 4
           ctest --test-dir build --output-on-failure
+
+      - name: Save Conan cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.conan2
+          key: ${{ steps.conan-cache.outputs.cache-primary-key }}
