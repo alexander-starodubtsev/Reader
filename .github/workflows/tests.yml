@@ -68,6 +68,7 @@ jobs:
       - name: Install tools
         run: |
           pipx install conan
+          pipx install cmake
           choco install sccache ninja -y
 
       - name: Restore Conan cache
