@@ -295,8 +295,12 @@ coverage-html: coverage-filter
     genhtml {{COVERAGE_DATA}}/filtered.info \
         --output-directory {{COVERAGE_DATA}}/report \
         --branch-coverage \
+        --function-coverage \
         --legend \
-        --title "Reader Code Coverage"
+        --demangle-cpp \
+        --dark-mode \
+        --css-file cmake/coverage/gcov.css \
+        --title "Reader | Code Coverage"
 
 # Complete coverage workflow
 coverage: test-coverage coverage-html

@@ -1,1166 +1,794 @@
-/* All views: initial background and text color */
-body
-{
-  color: #000000;
-  background-color: #ffffff;
-}
-
-/* All views: standard link format*/
-a:link
-{
-  color: #284fa8;
-  text-decoration: underline;
-}
-
-/* All views: standard link - visited format */
-a:visited
-{
-  color: #00cb40;
-  text-decoration: underline;
-}
-
-/* All views: standard link - activated format */
-a:active
-{
-  color: #ff0040;
-  text-decoration: underline;
-}
-
-/* All views: main title format */
-td.title
-{
-  text-align: center;
-  padding-bottom: 10px;
-  font-family: sans-serif;
-  font-size: 20pt;
-  font-style: italic;
-  font-weight: bold;
-}
-/* "Line coverage date bins" leader */
-td.subTableHeader
-{
-  text-align: center;
-  padding-bottom: 6px;
-  font-family: sans-serif;
-  font-weight: bold;
-  vertical-align: center;
-}
-
-/* All views: header item format */
-td.headerItem
-{
-  text-align: right;
-  padding-right: 6px;
-  font-family: sans-serif;
-  font-weight: bold;
-  vertical-align: top;
-  white-space: nowrap;
-}
-
-/* All views: header item value format */
-td.headerValue
-{
-  text-align: left;
-  color: #284fa8;
-  font-family: sans-serif;
-  font-weight: bold;
-  white-space: nowrap;
-}
-
-/* All views: header item coverage table heading */
-td.headerCovTableHead
-{
-  text-align: center;
-  padding-right: 6px;
-  padding-left: 6px;
-  padding-bottom: 0px;
-  font-family: sans-serif;
-  white-space: nowrap;
-}
-
-/* All views: header item coverage table entry */
-td.headerCovTableEntry
-{
-  text-align: right;
-  color: #284fa8;
-  font-family: sans-serif;
-  font-weight: bold;
-  white-space: nowrap;
-  padding-left: 12px;
-  padding-right: 4px;
-  background-color: #dae7fe;
-}
-
-/* All views: header item coverage table entry for high coverage rate */
-td.headerCovTableEntryHi
-{
-  text-align: right;
-  color: #000000;
-  font-family: sans-serif;
-  font-weight: bold;
-  white-space: nowrap;
-  padding-left: 12px;
-  padding-right: 4px;
-  background-color: #a7fc9d;
-}
-
-/* All views: header item coverage table entry for medium coverage rate */
-td.headerCovTableEntryMed
-{
-  text-align: right;
-  color: #000000;
-  font-family: sans-serif;
-  font-weight: bold;
-  white-space: nowrap;
-  padding-left: 12px;
-  padding-right: 4px;
-  background-color: #ffea20;
-}
-
-/* All views: header item coverage table entry for ow coverage rate */
-td.headerCovTableEntryLo
-{
-  text-align: right;
-  color: #000000;
-  font-family: sans-serif;
-  font-weight: bold;
-  white-space: nowrap;
-  padding-left: 12px;
-  padding-right: 4px;
-  background-color: #ff0000;
-}
-
-/* All views: header legend value for legend entry */
-td.headerValueLeg
-{
-  text-align: left;
-  color: #000000;
-  font-family: sans-serif;
-  font-size: 80%;
-  white-space: nowrap;
-  padding-top: 4px;
-}
-
-/* All views: color of horizontal ruler */
-td.ruler
-{
-  background-color: #6688d4;
-}
-
-/* All views: version string format */
-td.versionInfo
-{
-  text-align: center;
-  padding-top: 2px;
-  font-family: sans-serif;
-  font-style: italic;
-}
-
-/* Directory view/File view (all)/Test case descriptions:
-   table headline format */
-td.tableHead
-{
-  text-align: center;
-  color: #ffffff;
-  background-color: #6688d4;
-  font-family: sans-serif;
-  font-size: 120%;
-  font-weight: bold;
-  white-space: nowrap;
-  padding-left: 4px;
-  padding-right: 4px;
-}
-
-span.tableHeadSort
-{
-  padding-right: 4px;
-}
-
-/* Directory view/File view (all): filename entry format */
-td.coverFile
-{
-  text-align: left;
-  padding-left: 10px;
-  padding-right: 20px;
-  color: #284fa8;
-  background-color: #dae7fe;
-  font-family: monospace;
-}
-
-/* Directory view/File view (all): filename entry format */
-td.overallOwner
-{
-  text-align: center;
-  font-weight: bold;
-  font-family: sans-serif;
-  background-color: #dae7fe;
-  padding-right: 10px;
-  padding-left: 10px;
-}
-
-/* Directory view/File view (all): filename entry format */
-td.ownerName
-{
-  text-align: right;
-  font-style: italic;
-  font-family: sans-serif;
-  background-color: #E5DBDB;
-  padding-right: 10px;
-  padding-left: 20px;
-}
-
-/* Directory view/File view (all): bar-graph entry format*/
-td.coverBar
-{
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #dae7fe;
-}
-
-/* Directory view/File view (all): bar-graph entry format*/
-td.owner_coverBar
-{
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #E5DBDB;
-}
-
-/* Directory view/File view (all): bar-graph outline color */
-td.coverBarOutline
-{
-  background-color: #000000;
-}
-
-/* Directory view/File view (all): percentage entry for files with
-   high coverage rate */
-td.coverPerHi
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #a7fc9d;
-  font-weight: bold;
-  font-family: sans-serif;
-}
-
-/* 'owner' entry:  slightly lighter color than 'coverPerHi' */
-td.owner_coverPerHi
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #82E0AA;
-  font-weight: bold;
-  font-family: sans-serif;
-}
-
-/* Directory view/File view (all): line count entry */
-td.coverNumDflt
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #dae7fe;
-  white-space: nowrap;
-  font-family: sans-serif;
-}
-
-/* td background color and font for the 'owner' section of the table */
-td.ownerTla
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #E5DBDB;
-  white-space: nowrap;
-  font-family: sans-serif;
-  font-style: italic;
-}
-
-/* Directory view/File view (all): line count entry for files with
-   high coverage rate */
-td.coverNumHi
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #a7fc9d;
-  white-space: nowrap;
-  font-family: sans-serif;
-}
-
-td.owner_coverNumHi
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #82E0AA;
-  white-space: nowrap;
-  font-family: sans-serif;
-}
-
-/* Directory view/File view (all): percentage entry for files with
-   medium coverage rate */
-td.coverPerMed
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #ffea20;
-  font-weight: bold;
-  font-family: sans-serif;
-}
-
-td.owner_coverPerMed
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #F9E79F;
-  font-weight: bold;
-  font-family: sans-serif;
-}
-
-/* Directory view/File view (all): line count entry for files with
-   medium coverage rate */
-td.coverNumMed
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #ffea20;
-  white-space: nowrap;
-  font-family: sans-serif;
-}
-
-td.owner_coverNumMed
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #F9E79F;
-  white-space: nowrap;
-  font-family: sans-serif;
-}
-
-/* Directory view/File view (all): percentage entry for files with
-   low coverage rate */
-td.coverPerLo
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #ff0000;
-  font-weight: bold;
-  font-family: sans-serif;
-}
-
-td.owner_coverPerLo
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #EC7063;
-  font-weight: bold;
-  font-family: sans-serif;
-}
-
-/* Directory view/File view (all): line count entry for files with
-   low coverage rate */
-td.coverNumLo
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #ff0000;
-  white-space: nowrap;
-  font-family: sans-serif;
-}
-
-td.owner_coverNumLo
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #EC7063;
-  white-space: nowrap;
-  font-family: sans-serif;
-}
-
-/* File view (all): "show/hide details" link format */
-a.detail:link
-{
-  color: #b8d0ff;
-  font-size:80%;
-}
-
-/* File view (all): "show/hide details" link - visited format */
-a.detail:visited
-{
-  color: #b8d0ff;
-  font-size:80%;
-}
-
-/* File view (all): "show/hide details" link - activated format */
-a.detail:active
-{
-  color: #ffffff;
-  font-size:80%;
-}
-
-/* File view (detail): test name entry */
-td.testName
-{
-  text-align: right;
-  padding-right: 10px;
-  background-color: #dae7fe;
-  font-family: sans-serif;
-}
-
-/* File view (detail): test percentage entry */
-td.testPer
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #dae7fe;
-  font-family: sans-serif;
-}
-
-/* File view (detail): test lines count entry */
-td.testNum
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #dae7fe;
-  font-family: sans-serif;
-}
-
-/* Test case descriptions: test name format*/
-dt
-{
-  font-family: sans-serif;
-  font-weight: bold;
-}
-
-/* Test case descriptions: description table body */
-td.testDescription
-{
-  padding-top: 10px;
-  padding-left: 30px;
-  padding-bottom: 10px;
-  padding-right: 30px;
-  background-color: #dae7fe;
-}
-
-/* Source code view: function entry */
-td.coverFn
-{
-  text-align: left;
-  padding-left: 10px;
-  padding-right: 20px;
-  color: #284fa8;
-  background-color: #dae7fe;
-  font-family: monospace;
-}
-
-/* Source code view: function entry zero count*/
-td.coverFnLo
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #ff0000;
-  font-weight: bold;
-  font-family: sans-serif;
-}
-
-/* Source code view: function entry nonzero count*/
-td.coverFnHi
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #dae7fe;
-  font-weight: bold;
-  font-family: sans-serif;
-}
-
-td.coverFnAlias
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 20px;
-  color: #284fa8;
-  /* make this a slightly different color than the leader - otherwise,
-     otherwise the alias is hard to distinguish in the table */
-  background-color: #E5DBDB; /* very light pale grey/blue */
-  font-family: monospace;
-}
-
-/* Source code view: function entry zero count*/
-td.coverFnAliasLo
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #EC7063; /* lighter red */
-  font-family: sans-serif;
-}
-
-/* Source code view: function entry nonzero count*/
-td.coverFnAliasHi
-{
-  text-align: right;
-  padding-left: 10px;
-  padding-right: 10px;
-  background-color: #dae7fe;
-  font-weight: bold;
-  font-family: sans-serif;
-}
-
-/* Source code view: source code format */
-pre.source
-{
-  font-family: monospace;
-  white-space: pre;
-  margin-top: 2px;
-}
-
-/* Source code view: line number format */
-span.lineNum
-{
-  background-color: #efe383;
-}
-
-/* Source code view: format for Cov legend */
-span.coverLegendCov
-{
-  padding-left: 10px;
-  padding-right: 10px;
-  padding-bottom: 2px;
-  background-color: #cad7fe;
-}
-
-/* Source code view: format for NoCov legend */
-span.coverLegendNoCov
-{
-  padding-left: 10px;
-  padding-right: 10px;
-  padding-bottom: 2px;
-  background-color: #ff6230;
-}
-
-/* Source code view: format for the source code heading line */
-pre.sourceHeading
-{
-  white-space: pre;
-  font-family: monospace;
-  font-weight: bold;
-  margin: 0px;
-}
-
-/* All views: header legend value for low rate */
-td.headerValueLegL
-{
-  font-family: sans-serif;
-  text-align: center;
-  white-space: nowrap;
-  padding-left: 4px;
-  padding-right: 2px;
-  background-color: #ff0000;
-  font-size: 80%;
-}
-
-/* All views: header legend value for med rate */
-td.headerValueLegM
-{
-  font-family: sans-serif;
-  text-align: center;
-  white-space: nowrap;
-  padding-left: 2px;
-  padding-right: 2px;
-  background-color: #ffea20;
-  font-size: 80%;
-}
-
-/* All views: header legend value for hi rate */
-td.headerValueLegH
-{
-  font-family: sans-serif;
-  text-align: center;
-  white-space: nowrap;
-  padding-left: 2px;
-  padding-right: 4px;
-  background-color: #a7fc9d;
-  font-size: 80%;
-}
-
-/* All views except source code view: legend format for low coverage */
-span.coverLegendCovLo
-{
-  padding-left: 10px;
-  padding-right: 10px;
-  padding-top: 2px;
-  background-color: #ff0000;
-}
-
-/* All views except source code view: legend format for med coverage */
-span.coverLegendCovMed
-{
-  padding-left: 10px;
-  padding-right: 10px;
-  padding-top: 2px;
-  background-color: #ffea20;
-}
-
-/* All views except source code view: legend format for hi coverage */
-span.coverLegendCovHi
-{
-  padding-left: 10px;
-  padding-right: 10px;
-  padding-top: 2px;
-  background-color: #a7fc9d;
-}
-
-a.branchTla:link
-{
-  color: #000000;
-}
-
-a.branchTla:visited
-{
-  color: #000000;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Uncovered New Code (+ => 0):
-Newly added code is not tested" */
-td.tlaUNC
-{
-  text-align: right;
-  background-color: #FF6230;
-}
-td.tlaBgUNC {
-  background-color: #FF6230;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Uncovered New Code (+ => 0):
-Newly added code is not tested" */
-span.tlaUNC
-{
-  text-align: left;
-  background-color: #FF6230;
-}
-span.tlaBgUNC {
-  background-color: #FF6230;
-}
-a.tlaBgUNC {
-  background-color: #FF6230;
-  color: #000000;
-}
-
-td.headerCovTableHeadUNC {
-  text-align: center;
-  padding-right: 6px;
-  padding-left: 6px;
-  padding-bottom: 0px;
-  font-family: sans-serif;
-  white-space: nowrap;
-  background-color: #FF6230;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Lost Baseline Coverage (1 => 0):
-Unchanged code is no longer tested" */
-td.tlaLBC
-{
-  text-align: right;
-  background-color: #FF6230;
-}
-td.tlaBgLBC {
-  background-color: #FF6230;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Lost Baseline Coverage (1 => 0):
-Unchanged code is no longer tested" */
-span.tlaLBC
-{
-  text-align: left;
-  background-color: #FF6230;
-}
-span.tlaBgLBC {
-  background-color: #FF6230;
-}
-a.tlaBgLBC {
-  background-color: #FF6230;
-  color: #000000;
-}
-
-td.headerCovTableHeadLBC {
-  text-align: center;
-  padding-right: 6px;
-  padding-left: 6px;
-  padding-bottom: 0px;
-  font-family: sans-serif;
-  white-space: nowrap;
-  background-color: #FF6230;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Uncovered Included Code (# => 0):
-Previously unused code is untested" */
-td.tlaUIC
-{
-  text-align: right;
-  background-color: #FF6230;
-}
-td.tlaBgUIC {
-  background-color: #FF6230;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Uncovered Included Code (# => 0):
-Previously unused code is untested" */
-span.tlaUIC
-{
-  text-align: left;
-  background-color: #FF6230;
-}
-span.tlaBgUIC {
-  background-color: #FF6230;
-}
-a.tlaBgUIC {
-  background-color: #FF6230;
-  color: #000000;
-}
-
-td.headerCovTableHeadUIC {
-  text-align: center;
-  padding-right: 6px;
-  padding-left: 6px;
-  padding-bottom: 0px;
-  font-family: sans-serif;
-  white-space: nowrap;
-  background-color: #FF6230;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Uncovered Baseline Code (0 => 0):
-Unchanged code was untested before, is untested now" */
-td.tlaUBC
-{
-  text-align: right;
-  background-color: #FF6230;
-}
-td.tlaBgUBC {
-  background-color: #FF6230;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Uncovered Baseline Code (0 => 0):
-Unchanged code was untested before, is untested now" */
-span.tlaUBC
-{
-  text-align: left;
-  background-color: #FF6230;
-}
-span.tlaBgUBC {
-  background-color: #FF6230;
-}
-a.tlaBgUBC {
-  background-color: #FF6230;
-  color: #000000;
-}
-
-td.headerCovTableHeadUBC {
-  text-align: center;
-  padding-right: 6px;
-  padding-left: 6px;
-  padding-bottom: 0px;
-  font-family: sans-serif;
-  white-space: nowrap;
-  background-color: #FF6230;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Gained Baseline Coverage (0 => 1):
-Unchanged code is tested now" */
-td.tlaGBC
-{
-  text-align: right;
-  background-color: #CAD7FE;
-}
-td.tlaBgGBC {
-  background-color: #CAD7FE;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Gained Baseline Coverage (0 => 1):
-Unchanged code is tested now" */
-span.tlaGBC
-{
-  text-align: left;
-  background-color: #CAD7FE;
-}
-span.tlaBgGBC {
-  background-color: #CAD7FE;
-}
-a.tlaBgGBC {
-  background-color: #CAD7FE;
-  color: #000000;
-}
-
-td.headerCovTableHeadGBC {
-  text-align: center;
-  padding-right: 6px;
-  padding-left: 6px;
-  padding-bottom: 0px;
-  font-family: sans-serif;
-  white-space: nowrap;
-  background-color: #CAD7FE;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Gained Included Coverage (# => 1):
-Previously unused code is tested now" */
-td.tlaGIC
-{
-  text-align: right;
-  background-color: #CAD7FE;
-}
-td.tlaBgGIC {
-  background-color: #CAD7FE;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Gained Included Coverage (# => 1):
-Previously unused code is tested now" */
-span.tlaGIC
-{
-  text-align: left;
-  background-color: #CAD7FE;
-}
-span.tlaBgGIC {
-  background-color: #CAD7FE;
-}
-a.tlaBgGIC {
-  background-color: #CAD7FE;
-  color: #000000;
-}
-
-td.headerCovTableHeadGIC {
-  text-align: center;
-  padding-right: 6px;
-  padding-left: 6px;
-  padding-bottom: 0px;
-  font-family: sans-serif;
-  white-space: nowrap;
-  background-color: #CAD7FE;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Gained New Coverage (+ => 1):
-Newly added code is tested" */
-td.tlaGNC
-{
-  text-align: right;
-  background-color: #CAD7FE;
-}
-td.tlaBgGNC {
-  background-color: #CAD7FE;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Gained New Coverage (+ => 1):
-Newly added code is tested" */
-span.tlaGNC
-{
-  text-align: left;
-  background-color: #CAD7FE;
-}
-span.tlaBgGNC {
-  background-color: #CAD7FE;
-}
-a.tlaBgGNC {
-  background-color: #CAD7FE;
-  color: #000000;
-}
-
-td.headerCovTableHeadGNC {
-  text-align: center;
-  padding-right: 6px;
-  padding-left: 6px;
-  padding-bottom: 0px;
-  font-family: sans-serif;
-  white-space: nowrap;
-  background-color: #CAD7FE;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Covered Baseline Code (1 => 1):
-Unchanged code was tested before and is still tested" */
-td.tlaCBC
-{
-  text-align: right;
-  background-color: #CAD7FE;
-}
-td.tlaBgCBC {
-  background-color: #CAD7FE;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Covered Baseline Code (1 => 1):
-Unchanged code was tested before and is still tested" */
-span.tlaCBC
-{
-  text-align: left;
-  background-color: #CAD7FE;
-}
-span.tlaBgCBC {
-  background-color: #CAD7FE;
-}
-a.tlaBgCBC {
-  background-color: #CAD7FE;
-  color: #000000;
-}
-
-td.headerCovTableHeadCBC {
-  text-align: center;
-  padding-right: 6px;
-  padding-left: 6px;
-  padding-bottom: 0px;
-  font-family: sans-serif;
-  white-space: nowrap;
-  background-color: #CAD7FE;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Excluded Uncovered Baseline (0 => #):
-Previously untested code is unused now" */
-td.tlaEUB
-{
-  text-align: right;
-  background-color: #FFFFFF;
-}
-td.tlaBgEUB {
-  background-color: #FFFFFF;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Excluded Uncovered Baseline (0 => #):
-Previously untested code is unused now" */
-span.tlaEUB
-{
-  text-align: left;
-  background-color: #FFFFFF;
-}
-span.tlaBgEUB {
-  background-color: #FFFFFF;
-}
-a.tlaBgEUB {
-  background-color: #FFFFFF;
-  color: #000000;
-}
-
-td.headerCovTableHeadEUB {
-  text-align: center;
-  padding-right: 6px;
-  padding-left: 6px;
-  padding-bottom: 0px;
-  font-family: sans-serif;
-  white-space: nowrap;
-  background-color: #FFFFFF;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Excluded Covered Baseline (1 => #):
-Previously tested code is unused now" */
-td.tlaECB
-{
-  text-align: right;
-  background-color: #FFFFFF;
-}
-td.tlaBgECB {
-  background-color: #FFFFFF;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Excluded Covered Baseline (1 => #):
-Previously tested code is unused now" */
-span.tlaECB
-{
-  text-align: left;
-  background-color: #FFFFFF;
-}
-span.tlaBgECB {
-  background-color: #FFFFFF;
-}
-a.tlaBgECB {
-  background-color: #FFFFFF;
-  color: #000000;
-}
-
-td.headerCovTableHeadECB {
-  text-align: center;
-  padding-right: 6px;
-  padding-left: 6px;
-  padding-bottom: 0px;
-  font-family: sans-serif;
-  white-space: nowrap;
-  background-color: #FFFFFF;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Deleted Uncovered Baseline (0 => -):
-Previously untested code has been deleted" */
-td.tlaDUB
-{
-  text-align: right;
-  background-color: #FFFFFF;
-}
-td.tlaBgDUB {
-  background-color: #FFFFFF;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Deleted Uncovered Baseline (0 => -):
-Previously untested code has been deleted" */
-span.tlaDUB
-{
-  text-align: left;
-  background-color: #FFFFFF;
-}
-span.tlaBgDUB {
-  background-color: #FFFFFF;
-}
-a.tlaBgDUB {
-  background-color: #FFFFFF;
-  color: #000000;
-}
-
-td.headerCovTableHeadDUB {
-  text-align: center;
-  padding-right: 6px;
-  padding-left: 6px;
-  padding-bottom: 0px;
-  font-family: sans-serif;
-  white-space: nowrap;
-  background-color: #FFFFFF;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Deleted Covered Baseline (1 => -):
-Previously tested code has been deleted" */
-td.tlaDCB
-{
-  text-align: right;
-  background-color: #FFFFFF;
-}
-td.tlaBgDCB {
-  background-color: #FFFFFF;
-}
-
-/* Source code view/table entry backround: format for lines classified as "Deleted Covered Baseline (1 => -):
-Previously tested code has been deleted" */
-span.tlaDCB
-{
-  text-align: left;
-  background-color: #FFFFFF;
-}
-span.tlaBgDCB {
-  background-color: #FFFFFF;
-}
-a.tlaBgDCB {
-  background-color: #FFFFFF;
-  color: #000000;
-}
-
-td.headerCovTableHeadDCB {
-  text-align: center;
-  padding-right: 6px;
-  padding-left: 6px;
-  padding-bottom: 0px;
-  font-family: sans-serif;
-  white-space: nowrap;
-  background-color: #FFFFFF;
-}
-
-/* Source code view: format for date/owner bin that is not hit */
-span.missBins
-{
-  background-color: #ff0000 /* red */
-}
-
-
-/* ==========================================
-   Reader Coverage Theme
-   GitHub Dark inspired
-   ========================================== */
+/*
+ * Reader — Coverage Report Theme
+ * Dark / Professional / Enterprise
+ *
+ * Palette: Slate + Blue + Semantic Coverage Colors
+ */
+
+/* =========================================================
+   1. Design tokens
+   ========================================================= */
 
 :root {
     color-scheme: dark;
-    --bg: #0d1117;
-    --surface: #161b22;
-    --surface-hover: #21262d;
-    --border: #30363d;
-    --text: #e6edf3;
-    --muted: #8b949e;
-    --green: #3fb950;
-    --yellow: #d29922;
-    --red: #f85149;
+
+    --bg: #0f141b;
+    --surface: #161d27;
+    --surface-raised: #1c2532;
+    --surface-hover: #222e3d;
+
+    --border: #2b3747;
+    --border-subtle: #222d3b;
+
+    --text: #e6edf5;
+    --text-secondary: #a5b2c2;
+    --text-muted: #748397;
+
+    --accent: #6ea8fe;
+    --accent-hover: #91bcff;
+    --accent-bg: #1b3555;
+
+    --success: #3fb88f;
+    --success-bg: #173a32;
+
+    --warning: #e3b341;
+    --warning-bg: #41351d;
+
+    --danger: #ed7474;
+    --danger-bg: #482629;
+
+    --neutral-bg: #202b39;
+
+    --radius: 6px;
+    --radius-lg: 9px;
+
+    --font-ui: Inter, "Segoe UI", -apple-system,
+               BlinkMacSystemFont, sans-serif;
+
+    --font-code: "JetBrains Mono", "Cascadia Code",
+                 "Fira Code", Consolas, monospace;
+}
+
+/* =========================================================
+   2. Global
+   ========================================================= */
+
+* {
+    box-sizing: border-box;
+}
+
+html {
+    background: var(--bg);
+    color-scheme: dark;
 }
 
 body {
-    background: var(--bg) !important;
-    color: var(--text) !important;
-    font-family: Inter, -apple-system, BlinkMacSystemFont,
-                 "Segoe UI", sans-serif;
-    line-height: 1.6;
+    margin: 0;
+    padding: 24px 32px;
+
+    background: var(--bg);
+    color: var(--text);
+
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 1.55;
 }
 
-a {
-    color: #58a6ff;
+/* =========================================================
+   3. Typography
+   ========================================================= */
+
+h1, h2, h3, h4 {
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+}
+
+h1 {
+    font-size: 25px;
+}
+
+h2 {
+    font-size: 19px;
+}
+
+h3 {
+    font-size: 16px;
+}
+
+p {
+    color: var(--text-secondary);
+}
+
+small {
+    color: var(--text-muted);
+}
+
+strong, b {
+    color: var(--text);
+    font-weight: 600;
+}
+
+/* =========================================================
+   4. Links
+   ========================================================= */
+
+a:link {
+    color: var(--accent);
+    text-decoration: none;
+    transition: color 0.15s ease;
+}
+
+a:visited {
+    color: #a18bdb;
     text-decoration: none;
 }
 
 a:hover {
-    color: #79c0ff;
+    color: var(--accent-hover);
     text-decoration: underline;
 }
 
-h1, h2, h3 {
+a:active {
+    color: #c1d8ff;
+}
+
+a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+}
+
+/* =========================================================
+   5. Main title
+   ========================================================= */
+
+td.title {
+    padding: 12px 0 22px;
+
     color: var(--text);
+    text-align: left;
+
+    font-family: var(--font-ui);
+    font-size: 24px;
+    font-style: normal;
     font-weight: 650;
     letter-spacing: -0.025em;
 }
 
+/* =========================================================
+   6. Header information
+   ========================================================= */
+
+td.subTableHeader {
+    padding: 8px 10px;
+
+    color: var(--text-secondary);
+    text-align: center;
+    vertical-align: middle;
+
+    font-family: var(--font-ui);
+    font-weight: 600;
+}
+
+td.headerItem {
+    padding: 5px 12px 5px 0;
+
+    color: var(--text-secondary);
+    text-align: right;
+    vertical-align: top;
+    white-space: nowrap;
+
+    font-family: var(--font-ui);
+    font-weight: 500;
+}
+
+td.headerValue {
+    padding: 5px 8px;
+
+    color: var(--accent);
+
+    font-family: var(--font-ui);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+td.headerCovTableHead {
+    padding: 6px 10px;
+
+    color: var(--text-secondary);
+    text-align: center;
+    white-space: nowrap;
+
+    font-family: var(--font-ui);
+}
+
+td.headerCovTableEntry {
+    padding: 6px 12px;
+
+    color: var(--text);
+    text-align: right;
+    white-space: nowrap;
+
+    background: var(--neutral-bg);
+
+    font-family: var(--font-ui);
+    font-weight: 600;
+}
+
+td.headerCovTableEntryHi {
+    padding: 6px 12px;
+
+    color: var(--success);
+    text-align: right;
+    white-space: nowrap;
+
+    background: var(--success-bg);
+
+    font-weight: 600;
+}
+
+td.headerCovTableEntryMed {
+    padding: 6px 12px;
+
+    color: var(--warning);
+    text-align: right;
+    white-space: nowrap;
+
+    background: var(--warning-bg);
+
+    font-weight: 600;
+}
+
+td.headerCovTableEntryLo {
+    padding: 6px 12px;
+
+    color: var(--danger);
+    text-align: right;
+    white-space: nowrap;
+
+    background: var(--danger-bg);
+
+    font-weight: 600;
+}
+
+td.headerValueLeg {
+    padding: 5px 8px;
+
+    color: var(--text-muted);
+
+    font-family: var(--font-ui);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+td.ruler {
+    height: 1px;
+    background: var(--border);
+}
+
+td.versionInfo {
+    padding: 8px;
+
+    color: var(--text-muted);
+    text-align: center;
+
+    font-family: var(--font-ui);
+    font-size: 12px;
+    font-style: normal;
+}
+
+/* =========================================================
+   7. Tables
+   ========================================================= */
+
 table {
     border-collapse: separate;
     border-spacing: 0;
+
+    color: var(--text);
+}
+
+td.tableHead {
+    padding: 11px 13px;
+
+    color: var(--text-secondary);
+    background: var(--surface-raised);
+
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+
+    text-align: center;
+    white-space: nowrap;
+
+    font-family: var(--font-ui);
+    font-size: 12px;
+    font-weight: 650;
+    letter-spacing: 0.025em;
+}
+
+span.tableHeadSort {
+    padding-right: 5px;
+}
+
+td.coverFile {
+    padding: 9px 14px;
+
+    color: var(--accent);
     background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    overflow: hidden;
+
+    font-family: var(--font-code);
+    font-size: 12px;
 }
 
-th {
-    background: var(--surface-hover);
-    color: var(--text);
+td.overallOwner {
+    padding: 9px 12px;
+
+    color: var(--text-secondary);
+    background: var(--surface);
+
+    text-align: center;
+    font-family: var(--font-ui);
     font-weight: 600;
-    padding: 12px;
 }
 
-td {
-    border-color: var(--border) !important;
-    padding: 10px 12px;
+td.ownerName {
+    padding: 9px 12px;
+
+    color: var(--text-secondary);
+    background: var(--surface-raised);
+
+    text-align: right;
+    font-family: var(--font-ui);
+    font-style: normal;
 }
 
-tr:hover td {
-    background: var(--surface-hover);
+td.coverBar,
+td.owner_coverBar {
+    padding: 9px 12px;
+    background: var(--surface);
 }
 
-pre, code {
-    font-family: "JetBrains Mono", "Fira Code", monospace;
+td.coverBarOutline {
+    background: var(--border);
 }
 
-pre {
-    background: var(--surface) !important;
+/* =========================================================
+   8. Coverage levels
+   ========================================================= */
+
+td.coverPerHi,
+td.owner_coverPerHi {
+    padding: 8px 12px;
+
+    color: var(--success);
+    background: var(--success-bg);
+
+    text-align: right;
+    font-family: var(--font-ui);
+    font-weight: 650;
+}
+
+td.coverPerMed,
+td.owner_coverPerMed {
+    padding: 8px 12px;
+
+    color: var(--warning);
+    background: var(--warning-bg);
+
+    text-align: right;
+    font-family: var(--font-ui);
+    font-weight: 650;
+}
+
+td.coverPerLo,
+td.owner_coverPerLo {
+    padding: 8px 12px;
+
+    color: var(--danger);
+    background: var(--danger-bg);
+
+    text-align: right;
+    font-family: var(--font-ui);
+    font-weight: 650;
+}
+
+td.coverNumDflt,
+td.coverNumHi,
+td.coverNumMed,
+td.coverNumLo,
+td.owner_coverNumHi,
+td.owner_coverNumMed,
+td.owner_coverNumLo {
+    padding: 8px 12px;
+
+    color: var(--text-secondary);
+    background: var(--surface);
+
+    text-align: right;
+    white-space: nowrap;
+
+    font-family: var(--font-ui);
+    font-variant-numeric: tabular-nums;
+}
+
+td.ownerTla {
+    padding: 8px 12px;
+
+    color: var(--text-secondary);
+    background: var(--surface-raised);
+
+    text-align: right;
+    white-space: nowrap;
+
+    font-family: var(--font-ui);
+    font-style: normal;
+}
+
+/* =========================================================
+   9. Detail links
+   ========================================================= */
+
+a.detail:link,
+a.detail:visited {
+    color: var(--accent);
+    font-size: 12px;
+}
+
+a.detail:hover {
+    color: var(--accent-hover);
+}
+
+/* =========================================================
+   10. Test details
+   ========================================================= */
+
+td.testName {
+    padding: 9px 12px;
+
+    color: var(--text-secondary);
+    background: var(--surface);
+
+    text-align: right;
+    font-family: var(--font-ui);
+}
+
+td.testPer,
+td.testNum {
+    padding: 9px 12px;
+
     color: var(--text);
-    border-radius: 8px;
-    padding: 16px;
+    background: var(--surface);
+
+    text-align: right;
+    font-family: var(--font-ui);
+    font-variant-numeric: tabular-nums;
 }
+
+dt {
+    margin-bottom: 5px;
+
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-weight: 600;
+}
+
+td.testDescription {
+    padding: 14px 20px;
+
+    color: var(--text-secondary);
+    background: var(--surface-raised);
+}
+
+/* =========================================================
+   11. Function coverage
+   ========================================================= */
+
+td.coverFn {
+    padding: 9px 12px;
+
+    color: var(--accent);
+    background: var(--surface);
+
+    font-family: var(--font-code);
+    font-size: 12px;
+}
+
+td.coverFnLo,
+td.coverFnAliasLo {
+    padding: 8px 12px;
+
+    color: var(--danger);
+    background: var(--danger-bg);
+
+    text-align: right;
+    font-family: var(--font-ui);
+    font-weight: 600;
+}
+
+td.coverFnHi,
+td.coverFnAliasHi {
+    padding: 8px 12px;
+
+    color: var(--success);
+    background: var(--success-bg);
+
+    text-align: right;
+    font-family: var(--font-ui);
+    font-weight: 600;
+}
+
+td.coverFnAlias {
+    padding: 8px 12px;
+
+    color: var(--text-secondary);
+    background: var(--surface-raised);
+
+    font-family: var(--font-code);
+    font-size: 12px;
+}
+
+/* =========================================================
+   12. Source code
+   ========================================================= */
+
+pre.source {
+    margin-top: 8px;
+
+    color: var(--text);
+    background: var(--bg);
+
+    font-family: var(--font-code);
+    font-size: 12px;
+    line-height: 1.7;
+
+    white-space: pre;
+    tab-size: 4;
+}
+
+pre.sourceHeading {
+    margin: 0;
+
+    color: var(--text-secondary);
+    background: var(--surface-raised);
+
+    font-family: var(--font-code);
+    font-size: 12px;
+    font-weight: 600;
+
+    white-space: pre;
+}
+
+span.lineNum {
+    color: var(--text-muted);
+    background: var(--surface-raised);
+}
+
+span.coverLegendCov {
+    padding: 2px 10px;
+
+    color: var(--success);
+    background: var(--success-bg);
+}
+
+span.coverLegendNoCov {
+    padding: 2px 10px;
+
+    color: var(--danger);
+    background: var(--danger-bg);
+}
+
+/* =========================================================
+   13. Coverage legend
+   ========================================================= */
+
+td.headerValueLegL {
+    padding: 5px 9px;
+
+    color: var(--danger);
+    background: var(--danger-bg);
+
+    text-align: center;
+    white-space: nowrap;
+
+    font-family: var(--font-ui);
+    font-size: 11px;
+}
+
+td.headerValueLegM {
+    padding: 5px 9px;
+
+    color: var(--warning);
+    background: var(--warning-bg);
+
+    text-align: center;
+    white-space: nowrap;
+
+    font-family: var(--font-ui);
+    font-size: 11px;
+}
+
+td.headerValueLegH {
+    padding: 5px 9px;
+
+    color: var(--success);
+    background: var(--success-bg);
+
+    text-align: center;
+    white-space: nowrap;
+
+    font-family: var(--font-ui);
+    font-size: 11px;
+}
+
+span.coverLegendCovLo {
+    padding: 2px 10px;
+    background: var(--danger-bg);
+}
+
+span.coverLegendCovMed {
+    padding: 2px 10px;
+    background: var(--warning-bg);
+}
+
+span.coverLegendCovHi {
+    padding: 2px 10px;
+    background: var(--success-bg);
+}
+
+/* =========================================================
+   14. Branch coverage
+   ========================================================= */
+
+a.branchTla:link,
+a.branchTla:visited {
+    color: var(--text-secondary);
+}
+
+a.branchTla:hover {
+    color: var(--accent);
+}
+
+/* =========================================================
+   15. Test coverage / TLA
+   ========================================================= */
+
+td.tlaUNC, td.tlaBgUNC,
+span.tlaUNC, span.tlaBgUNC,
+a.tlaBgUNC,
+td.tlaLBC, td.tlaBgLBC,
+span.tlaLBC, span.tlaBgLBC,
+a.tlaBgLBC,
+td.tlaUIC, td.tlaBgUIC,
+span.tlaUIC, span.tlaBgUIC,
+a.tlaBgUIC,
+td.tlaUBC, td.tlaBgUBC,
+span.tlaUBC, span.tlaBgUBC,
+a.tlaBgUBC {
+    color: var(--danger);
+    background: var(--danger-bg);
+}
+
+td.tlaGBC, td.tlaBgGBC,
+span.tlaGBC, span.tlaBgGBC,
+a.tlaBgGBC,
+td.tlaGIC, td.tlaBgGIC,
+span.tlaGIC, span.tlaBgGIC,
+a.tlaBgGIC,
+td.tlaGNC, td.tlaBgGNC,
+span.tlaGNC, span.tlaBgGNC,
+a.tlaBgGNC,
+td.tlaCBC, td.tlaBgCBC,
+span.tlaCBC, span.tlaBgCBC,
+a.tlaBgCBC {
+    color: var(--success);
+    background: var(--success-bg);
+}
+
+td.tlaEUB, td.tlaBgEUB,
+span.tlaEUB, span.tlaBgEUB,
+a.tlaBgEUB,
+td.tlaECB, td.tlaBgECB,
+span.tlaECB, span.tlaBgECB,
+a.tlaBgECB,
+td.tlaDUB, td.tlaBgDUB,
+span.tlaDUB, span.tlaBgDUB,
+a.tlaBgDUB,
+td.tlaDCB, td.tlaBgDCB,
+span.tlaDCB, span.tlaBgDCB,
+a.tlaBgDCB {
+    color: var(--text-muted);
+    background: var(--neutral-bg);
+}
+
+td.headerCovTableHeadUNC,
+td.headerCovTableHeadLBC,
+td.headerCovTableHeadUIC,
+td.headerCovTableHeadUBC {
+    color: var(--danger);
+    background: var(--danger-bg);
+}
+
+td.headerCovTableHeadGBC,
+td.headerCovTableHeadGIC,
+td.headerCovTableHeadGNC,
+td.headerCovTableHeadCBC {
+    color: var(--success);
+    background: var(--success-bg);
+}
+
+td.headerCovTableHeadEUB,
+td.headerCovTableHeadECB,
+td.headerCovTableHeadDUB,
+td.headerCovTableHeadDCB {
+    color: var(--text-muted);
+    background: var(--neutral-bg);
+}
+
+/* =========================================================
+   16. Missed bins
+   ========================================================= */
+
+span.missBins {
+    color: var(--danger);
+    background: var(--danger-bg);
+}
+
+/* =========================================================
+   17. General refinements
+   ========================================================= */
 
 hr {
-    border-color: var(--border);
+    height: 1px;
+    border: 0;
+    background: var(--border);
 }
 
-/* Better readability */
-small {
-    color: var(--muted);
+input, select, button {
+    color: var(--text);
+    background: var(--surface-raised);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-family: var(--font-ui);
 }
 
-/* Smooth transitions */
-a, tr, td {
-    transition: background-color 0.15s ease;
+button:hover {
+    background: var(--surface-hover);
+    border-color: var(--accent);
+}
+
+::selection {
+    color: #ffffff;
+    background: #315d91;
+}
+
+/* =========================================================
+   18. Responsive
+   ========================================================= */
+
+@media (max-width: 900px) {
+    body {
+        padding: 16px;
+        overflow-x: auto;
+    }
+
+    table {
+        max-width: 100%;
+    }
+
+    td.title {
+        font-size: 21px;
+    }
+
+    pre.source {
+        font-size: 11px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition-duration: 0.01ms !important;
+    }
 }
