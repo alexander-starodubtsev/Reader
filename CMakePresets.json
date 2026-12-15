@@ -161,6 +161,16 @@
                 "READER_ENABLE_ASAN": "ON",
                 "READER_ENABLE_UBSAN": "ON"
             }
+        },
+
+        {
+            "name": "coverage",
+            "displayName": "Debug + Tests + Coverage",
+            "inherits": "tests",
+
+            "cacheVariables": {
+                "READER_ENABLE_COVERAGE": "ON"
+            }
         }
     ],
 
@@ -208,6 +218,10 @@
         {
             "name": "asan-ubsan",
             "configurePreset": "asan-ubsan"
+        },
+        {
+            "name": "coverage",
+            "configurePreset": "coverage"
         }
     ],
 
@@ -243,6 +257,14 @@
         {
             "name": "msan",
             "configurePreset": "msan",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+
+        {
+            "name": "coverage",
+            "configurePreset": "coverage",
             "output": {
                 "outputOnFailure": true
             }

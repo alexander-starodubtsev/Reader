@@ -22,6 +22,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(READER_BUILD_TESTS "Build tests" OFF)
 option(READER_BUILD_DOCS "Build documentation" OFF)
+option(ENABLE_COVERAGE "Enable code coverage" OFF)
 
 # ============================================
 # Doxygen
@@ -65,6 +66,32 @@ if(READER_BUILD_DOCS)
         COMMENT "Generating API documentation"
         VERBATIM
     )
+endif()
+
+# ============================================
+# Code Coverage
+# ============================================
+
+if(READER_ENABLE_COVERAGE)
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        message(FATAL_ERROR
+            "Coverage currently supports GCC only"
+        )
+    endif()
+
+    add_library(reader_coverage INTERFACE)
+
+    target_compile_options(reader_coverage INTERFACE
+        --coverage
+        -O0
+        -g
+    )
+
+    target_link_options(reader_coverage INTERFACE
+        --coverage
+    )
+
+    message(STATUS "Reader: Code coverage enabled")
 endif()
 
 # ============================================

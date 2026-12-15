@@ -208,14 +208,6 @@ fix: configure
     just format
 
 # ==========================================
-# Coverage
-# ==========================================
-
-# Coverage placeholder (requires coverage preset)
-coverage:
-    @echo "Coverage preset has not been configured yet."
-
-# ==========================================
 # Quality Checks
 # ==========================================
 
@@ -261,6 +253,62 @@ clean-debug:
 # Remove Release build
 clean-release:
     cmake -E rm -rf build/release
+
+# ==========================================
+# Code Coverage
+# ==========================================
+
+COVERAGE_DIR := "build/coverage"
+COVERAGE_DATA := "build/coverage/coverage"
+
+# Configure coverage
+configure-coverage:
+    cmake --preset coverage
+
+# Build coverage configuration
+build-coverage: configure-coverage
+    cmake --build --preset coverage --parallel
+
+# Run coverage tests
+test-coverage: build-coverage
+    find build/coverage -name '*.gcda' -delete
+    ctest --preset coverage
+
+# Capture raw coverage data
+coverage-capture:
+    mkdir -p {{COVERAGE_DATA}}/logs
+    lcov --capture \
+        --directory {{COVERAGE_DIR}} \
+        --output-file {{COVERAGE_DATA}}/raw.info \
+        --rc branch_coverage=1
+
+# Extract production code
+coverage-filter: coverage-capture
+    lcov --extract {{COVERAGE_DATA}}/raw.info \
+        "$PWD/src/*" \
+        "$PWD/include/*" \
+        --output-file {{COVERAGE_DATA}}/filtered.info \
+        --rc branch_coverage=1
+
+# Generate HTML report
+coverage-html: coverage-filter
+    genhtml {{COVERAGE_DATA}}/filtered.info \
+        --output-directory {{COVERAGE_DATA}}/report \
+        --branch-coverage \
+        --legend \
+        --title "Reader Code Coverage"
+
+# Complete coverage workflow
+coverage: test-coverage coverage-html
+
+# Open HTML report
+coverage-open:
+    xdg-open {{COVERAGE_DATA}}/report/index.html
+
+# Show coverage summary
+coverage-summary:
+    lcov --summary {{COVERAGE_DATA}}/filtered.info \
+        --rc branch_coverage=1
 
 # ==========================================
 # Help

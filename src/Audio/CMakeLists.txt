@@ -18,3 +18,7 @@ target_link_libraries(reader_audio
     PRIVATE
         sqlite_modern_cpp
 )
+
+if(READER_ENABLE_COVERAGE)
+    target_link_libraries(reader_audio PRIVATE reader_coverage)
+endif()
