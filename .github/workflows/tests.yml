@@ -15,7 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
           submodules: recursive
@@ -23,34 +24,22 @@ jobs:
       - name: Install tools
         run: |
           pipx install conan
-          sudo apt-get update && sudo apt-get install -y ccache ninja-build
+          sudo apt-get update
+          sudo apt-get install -y ccache ninja-build just
 
-      - name: Restore Conan cache
-        id: conan-cache-linux
-        uses: actions/cache/restore@v4
+      - name: Restore and cache Conan
+        uses: actions/cache@v4
         with:
           path: ~/.conan2
-          key: conan-linux-Release-${{ hashFiles('**/conanfile.py', '**/conanfile.txt', '**/conan.lock') }}
+          key: conan-linux-Debug-${{ hashFiles('**/conanfile.py', '**/conanfile.txt', '**/conan.lock') }}
           restore-keys: |
-            conan-linux-Release-
+            conan-linux-Debug-
 
-      - name: Conan install
+      - name: Detect Conan profile and install dependencies
         run: |
           conan profile detect --force
-          conan install . --output-folder=build --build=missing -s build_type=Release -c tools.system.package_manager:mode=install -c tools.system.package_manager:sudo=True
+          just conan-debug
 
-      - name: Configure, Build and Test
+      - name: Run tests
         run: |
-          TOOLCHAIN=$(find build -name "conan_toolchain.cmake" | head -n 1)
-          echo "Using toolchain: $TOOLCHAIN"
-          test -n "$TOOLCHAIN"
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN"
-          cmake --build build -j 4
-          ctest --test-dir build --output-on-failure
-
-      - name: Save Conan cache
-        if: success()
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.conan2
-          key: ${{ steps.conan-cache-linux.outputs.cache-primary-key }}
+          just test
