@@ -196,7 +196,15 @@ check-format:
 
 # Run cppcheck
 cppcheck:
-    cppcheck --enable=all src/ include/ tests/
+    cppcheck \
+    --enable=all \
+    --project=build/debug/compile_commands.json \
+    --file-filter='src/*' \
+    --file-filter='tests/*' \
+    --file-filter='include/*' \
+    --inline-suppr \
+    --suppress=missingIncludeSystem \
+    --error-exitcode=1
 
 # Run clang-tidy
 lint: configure
