@@ -95,6 +95,7 @@
             "name": "docs",
             "displayName": "Documentation",
             "inherits": "debug",
+            "toolchainFile": "${sourceDir}/build/conan/debug/conan_toolchain.cmake",
 
             "cacheVariables": {
                 "READER_BUILD_DOCS": "ON"
