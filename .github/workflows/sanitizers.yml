@@ -1,0 +1,49 @@
+name: Sanitizers
+
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: ${{ github.workflow }}-sanitizers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sanitizers:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [asan, ubsan, tsan, msan]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Install tools
+        run: |
+          pipx install conan
+          sudo apt-get update
+          sudo apt-get install -y ccache ninja-build just clang
+
+      - name: Restore and cache Conan
+        uses: actions/cache@v4
+        with:
+          path: ~/.conan2
+          key: conan-linux-${{ matrix.sanitizer }}-${{ hashFiles('**/conanfile.py', '**/conanfile.txt', '**/conan.lock') }}
+          restore-keys: |
+            conan-linux-${{ matrix.sanitizer }}-
+
+      - name: Detect Conan profile and install dependencies
+        run: |
+          conan profile detect --force
+          just conan-debug
+
+      - name: Run ${{ matrix.sanitizer }}
+        run: |
+          just ${{ matrix.sanitizer }}
