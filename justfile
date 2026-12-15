@@ -93,7 +93,7 @@ build-tests: configure-tests
 
 # Build documentation
 build-docs: configure-docs
-    cmake --build --preset docs --parallel
+    cmake --build --preset docs --target docs --parallel
 
 # Build everything
 build-full: configure-full
