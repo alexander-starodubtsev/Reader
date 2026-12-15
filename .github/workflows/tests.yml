@@ -1,0 +1,214 @@
+name: Tests
+
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    if: github.event.pull_request.draft == false
+    timeout-minutes: 120
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ---------- Desktop ----------
+          - name: linux
+            os: ubuntu-latest
+            conan_profile: default
+            compiler_cache: ccache
+            build_type: Release
+
+          - name: windows
+            os: windows-2022
+            conan_profile: default
+            compiler_cache: sccache
+            build_type: Release
+
+          - name: macos
+            os: macos-latest
+            conan_profile: default
+            compiler_cache: ccache
+            build_type: Release
+
+          # ---------- Mobile ----------
+          - name: android
+            os: ubuntu-latest
+            conan_profile: android-armv8
+            compiler_cache: ccache
+            build_type: Release
+            android_ndk: r28b
+            android_api: 34
+
+          - name: ios
+            os: macos-latest
+            conan_profile: ios-armv8
+            compiler_cache: ccache
+            build_type: Release
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # ========== 1. Инструменты ==========
+      - name: Install Conan
+        run: pipx install conan
+
+      - name: Install ccache (Unix)
+        if: matrix.compiler_cache == 'ccache' && runner.os != 'Windows'
+        run: |
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            sudo apt-get update && sudo apt-get install -y ccache ninja-build
+          else
+            brew install ccache ninja
+          fi
+
+      - name: Install sccache (Windows)
+        if: matrix.compiler_cache == 'sccache'
+        run: choco install sccache -y
+
+      - name: Setup Android NDK
+        if: matrix.name == 'android'
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: ${{ matrix.android_ndk }}
+          add-to-path: false
+
+      # ========== 2. Восстановление Conan-кэша ==========
+      # Кэшируем ~/.conan2 (Conan 2). Ключ зависит от ОС, build_type,
+      # профиля и хэша файлов зависимостей — ровно то, что определяет
+      # бинарный граф FFmpeg/Qt[reference:1].
+      - name: Restore Conan cache
+        id: conan-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.conan2
+          key: conan-${{ runner.os }}-${{ matrix.name }}-${{ matrix.build_type }}-${{ hashFiles('**/conanfile.py', '**/conanfile.txt', '**/conan.lock') }}
+          restore-keys: |
+            conan-${{ runner.os }}-${{ matrix.name }}-${{ matrix.build_type }}-
+            conan-${{ runner.os }}-${{ matrix.name }}-
+
+      # ========== 3. Восстановление кэша компилятора ==========
+      - name: Restore ccache
+        if: matrix.compiler_cache == 'ccache'
+        id: ccache-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.ccache
+          key: ccache-${{ runner.os }}-${{ matrix.name }}-${{ matrix.build_type }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ matrix.name }}-${{ matrix.build_type }}-
+            ccache-${{ runner.os }}-${{ matrix.name }}-
+
+      - name: Restore sccache
+        if: matrix.compiler_cache == 'sccache'
+        id: sccache-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.cache/sccache
+          key: sccache-${{ runner.os }}-${{ matrix.name }}-${{ matrix.build_type }}-${{ github.sha }}
+          restore-keys: |
+            sccache-${{ runner.os }}-${{ matrix.name }}-${{ matrix.build_type }}-
+            sccache-${{ runner.os }}-${{ matrix.name }}-
+
+      # ========== 4. Conan install ==========
+      # Если кэш Conan полностью восстановлен (cache-hit == true),
+      # шаг пропускается — FFmpeg/Qt уже в ~/.conan2/p.
+      - name: Conan install
+        if: steps.conan-cache.outputs.cache-hit != 'true'
+        run: |
+          conan install . \
+            --output-folder=build \
+            --build=missing \
+            -s build_type=${{ matrix.build_type }}
+
+      # ========== 5. Конфигурация CMake ==========
+      # Wrapper-toolchain подключает conan_toolchain.cmake, а затем
+      # переопределяет лаунчеры на ccache/sccache — так кэшируется
+      # только ваш код, но не сборка зависимостей.
+      - name: Prepare wrapper toolchain
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            # На Windows пути к conan_toolchain.cmake используют обратные слэши
+            echo "CONAN_TOOLCHAIN=build/generators/conan_toolchain.cmake" >> $GITHUB_ENV
+          else
+            echo "CONAN_TOOLCHAIN=build/generators/conan_toolchain.cmake" >> $GITHUB_ENV
+          fi
+          echo "COMPILER_CACHE=${{ matrix.compiler_cache }}" >> $GITHUB_ENV
+
+      - name: Configure CMake
+        shell: bash
+        run: |
+          TOOLCHAIN_ARGS=""
+          if [ -f "$CONAN_TOOLCHAIN" ]; then
+            cp ci/wrapper_toolchain.cmake build/wrapper_toolchain.cmake
+            # Подставляем путь к conan_toolchain и имя кэшера
+            sed -i "s|@CONAN_TOOLCHAIN@|${CONAN_TOOLCHAIN}|g" build/wrapper_toolchain.cmake
+            sed -i "s|@COMPILER_CACHE@|${COMPILER_CACHE}|g" build/wrapper_toolchain.cmake
+            TOOLCHAIN_ARGS="-DCMAKE_TOOLCHAIN_FILE=build/wrapper_toolchain.cmake"
+          fi
+
+          # Для Android добавляем NDK-toolchain поверх Conan
+          if [ "${{ matrix.name }}" = "android" ]; then
+            TOOLCHAIN_ARGS="-DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake \
+              -DANDROID_ABI=arm64-v8a \
+              -DANDROID_PLATFORM=android-${{ matrix.android_api }} \
+              -DCMAKE_TOOLCHAIN_FILE=build/wrapper_toolchain.cmake"
+            # Примечание: порядок аргументов в CMake не гарантирует
+            # «поверх» — для Android см. пояснение ниже.
+          fi
+
+          if [ "${{ matrix.name }}" = "ios" ]; then
+            TOOLCHAIN_ARGS="-DCMAKE_TOOLCHAIN_FILE=ci/ios.toolchain.cmake \
+              -DCMAKE_TOOLCHAIN_FILE=build/wrapper_toolchain.cmake"
+          fi
+
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            $TOOLCHAIN_ARGS
+
+      # ========== 6. Сборка и тесты ==========
+      - name: Build
+        run: cmake --build build --config ${{ matrix.build_type }} -j 4
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure -C ${{ matrix.build_type }}
+
+      # ========== 7. Сохранение кэшей (только основные ветки) ==========
+      # PR-ветки только читают кэш, но не пишут — иначе лимит 10 ГБ
+      # GitHub будет быстро исчерпан тяжёлыми пакетами[reference:4][reference:5].
+      - name: Save Conan cache
+        if: |
+          github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.conan2
+          key: ${{ steps.conan-cache.outputs.cache-primary-key }}
+
+      - name: Save ccache
+        if: |
+          matrix.compiler_cache == 'ccache' &&
+          (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.ccache
+          key: ${{ steps.ccache-cache.outputs.cache-primary-key }}
+
+      - name: Save sccache
+        if: |
+          matrix.compiler_cache == 'sccache' &&
+          (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.cache/sccache
+          key: ${{ steps.sccache-cache.outputs.cache-primary-key }}
