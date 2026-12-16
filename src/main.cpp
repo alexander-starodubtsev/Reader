@@ -1,37 +1,96 @@
-#include "reader/logging.hpp"
-#include "reader/reader.hpp"
+#include "reader/Timer.hpp"
 
-#include <exception>
+#include "reader/Audio/Audio.hpp"
+
+#include <algorithm>
+#include <cstdlib>
+#include <fstream>
+#include <iomanip>
 #include <iostream>
-#include <spdlog/spdlog.h>
+#include <string>
 
-int main(int argc, char* argv[]) {
-    reader::logging::initialize();
+#include "reader/Logging/logging.hpp"
 
-    if (argc < 2) {
-        spdlog::error("Usage: reader <file_path>");
-        return 1;
-    }
+namespace {
+
+// Whisper обучен на окне 30 секунд — режем книгу именно так.
+constexpr double kWhisperChunk = 30.0;
+
+// Как часто сохранять прогресс транскрипции (в чанках).
+constexpr int kSaveEveryNChunks = 10;
+
+void printProgress(double pos, double total) {
+    double pct = total > 0.0 ? (100.0 * pos / total) : 0.0;
+    std::cout << "  [" << std::fixed << std::setprecision(1) << pct << "%] " << pos << " / "
+              << total << " s\n";
+}
+
+} // namespace
+
+int main() {
+    const std::string bookDir{"books/my-book"};
+    const std::string modelPath{"external/whisper.cpp/models/ggml-tiny.bin"};
 
     try {
-        reader::Reader file_reader;
+        // ---- подготовка для логирования ----
+        Logging::Init();
+        spdlog::info("Application started");
 
-        const auto content = file_reader.read(argv[1]);
+        // ---- Подготовка БД (быстро при повторных запусках — только diff) ----
+        AudioFilesBase bd(bookDir);
+        bd.prepare();
 
-        std::cout << "========== FILE CONTENT ==========\n";
-        std::cout << content;
-
-        if (content.empty() || content.back() != '\n') {
-            std::cout << '\n';
+        std::cout << "Book: " << bd.fileCount() << " files, " << std::fixed << std::setprecision(1)
+                  << bd.totalSeconds() << " s total\n";
+        for (int i = 0; i < std::min(bd.fileCount(), 3); ++i) {
+            auto f = bd.getFile(i);
+            std::cout << "  [" << i << "] " << f.relPath << "  (" << f.codec << ", " << f.duration
+                      << " s)\n";
+        }
+        if (bd.fileCount() > 3) {
+            std::cout << "  ...\n";
         }
 
-        std::cout << "==================================\n";
+        // ============================================================
+        //  1) ТРАНСКРИПЦИЯ (whisper-формат: 16 kHz, mono, F32)
+        // ============================================================
+        std::cout << "\n=== Transcription ===\n";
 
-        spdlog::info("Application finished successfully");
+        AudioTranscriber transcriber(modelPath);
+        Decoder transcribeDec(bd, AudioTarget::whisper());
 
-        return 0;
-    } catch (const std::exception& error) {
-        spdlog::critical("Application error: {}", error.what());
-        return 1;
+        // Resume: продолжаем с того места, где остановились в прошлый раз.
+        double resumePos = bd.loadPosition(AudioFilesBase::kKeyTranscribe);
+        if (resumePos > 0.0) {
+            std::cout << "Resuming from " << resumePos << " s\n";
+            transcribeDec.seekTo(resumePos);
+        }
+
+        ScopedTimer timer;
+        int chunkIdx = 0;
+        while (!transcribeDec.finished() && chunkIdx < 3) {
+            auto samples = transcribeDec.decodeNext(kWhisperChunk);
+            if (samples.empty()) {
+                break; // конец книги
+            }
+
+            std::cout << transcriber.transcribeSamples(samples);
+
+            ++chunkIdx;
+
+            std::cout << "\n";
+            timer("30 sec transcribed");
+            std::cout << "\n\n";
+            std::cout.flush();
+        }
+        const double pos = transcribeDec.getPosition();
+        bd.savePosition(AudioFilesBase::kKeyTranscribe, pos);
+        std::cout << "Transcription complete " << pos << "\n";
+        printProgress(pos, bd.totalSeconds());
+    } catch (const std::exception& e) {
+        std::cerr << "FATAL: " << e.what() << "\n";
+        return EXIT_FAILURE;
     }
+
+    return EXIT_SUCCESS;
 }

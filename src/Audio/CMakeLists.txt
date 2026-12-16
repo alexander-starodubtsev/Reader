@@ -1,0 +1,24 @@
+add_library(reader_audio STATIC
+    AudioFilesBase.cpp
+    AudioTranscriber.cpp
+    Decoder.cpp
+)
+
+target_include_directories(reader_audio
+    PUBLIC
+        ${PROJECT_SOURCE_DIR}/include
+)
+
+target_link_libraries(reader_audio
+    PUBLIC
+        ffmpeg::ffmpeg
+        SQLite::SQLite3
+        whisper
+        spdlog::spdlog
+    PRIVATE
+        sqlite_modern_cpp
+)
+
+if(READER_ENABLE_COVERAGE)
+    target_link_libraries(reader_audio PRIVATE reader_coverage)
+endif()
