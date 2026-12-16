@@ -41,30 +41,37 @@ conan-release:
 # ==========================================
 
 # Configure Debug
+[private]
 configure:
     cmake --preset debug
 
 # Configure Release
+[private]
 configure-release:
     cmake --preset release
 
 # Configure RelWithDebInfo
+[private]
 configure-relwithdebinfo:
     cmake --preset relwithdebinfo
 
 # Configure MinSizeRel
+[private]
 configure-minsizerel:
     cmake --preset minsizerel
 
 # Configure tests
+[private]
 configure-tests:
     cmake --preset tests
 
 # Configure documentation
+[private]
 configure-docs:
     cmake --preset docs
 
 # Configure everything
+[private]
 configure-full:
     cmake --preset full
 
@@ -89,14 +96,17 @@ build-minsizerel: configure-minsizerel
     cmake --build --preset minsizerel --parallel
 
 # Build with tests
+[private]
 build-tests: configure-tests
     cmake --build --preset tests --parallel
 
 # Build documentation
+[private]
 build-docs: configure-docs
     cmake --build --preset docs --target docs --parallel
 
 # Build everything
+[private]
 build-full: configure-full
     cmake --build --preset full --parallel
 
@@ -272,19 +282,23 @@ COVERAGE_DIR := "build/coverage"
 COVERAGE_DATA := "build/coverage/coverage"
 
 # Configure coverage
+[private]
 configure-coverage:
     cmake --preset coverage
 
 # Build coverage configuration
+[private]
 build-coverage: configure-coverage
     cmake --build --preset coverage --parallel
 
 # Run coverage tests
+[private]
 test-coverage: build-coverage
     find build/coverage -name '*.gcda' -delete
     ctest --preset coverage
 
 # Capture raw coverage data
+[private]
 coverage-capture:
     mkdir -p {{COVERAGE_DATA}}/logs
     lcov --capture \
@@ -293,6 +307,7 @@ coverage-capture:
         --rc branch_coverage=1
 
 # Extract production code
+[private]
 coverage-filter: coverage-capture
     lcov --extract {{COVERAGE_DATA}}/raw.info \
         "$PWD/src/*" \
@@ -301,6 +316,7 @@ coverage-filter: coverage-capture
         --rc branch_coverage=1
 
 # Generate HTML report
+[private]
 coverage-html: coverage-filter
     genhtml {{COVERAGE_DATA}}/filtered.info \
         --output-directory {{COVERAGE_DATA}}/report \
