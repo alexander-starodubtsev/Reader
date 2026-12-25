@@ -3,6 +3,9 @@ sqlite3/3.46.0
 spdlog/1.14.1
 ffmpeg/9.0.2
 
+[options]
+sqlite3/*:enable_fts5=True
+
 [generators]
 CMakeDeps
 CMakeToolchain

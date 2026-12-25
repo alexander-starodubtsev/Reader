@@ -2,6 +2,7 @@ add_library(reader_audio STATIC
     AudioFilesBase.cpp
     AudioTranscriber.cpp
     Decoder.cpp
+    ../Storage/BookStore.cpp
 )
 
 target_include_directories(reader_audio
@@ -15,7 +16,6 @@ target_link_libraries(reader_audio
         SQLite::SQLite3
         whisper
         spdlog::spdlog
-    PRIVATE
         sqlite_modern_cpp
 )
 
