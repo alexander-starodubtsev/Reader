@@ -154,4 +154,53 @@ const char* whisper_full_get_segment_text(struct whisper_context* /*ctx*/, int i
     return s.segment_text_storage.back().c_str();
 }
 
+int64_t whisper_full_get_segment_t0(struct whisper_context* /*ctx*/, int i_segment) {
+    const auto& s = mock_whisper::state();
+    if (i_segment < 0 || i_segment >= static_cast<int>(s.segment_t0.size()))
+        return 0;
+    return s.segment_t0[i_segment];
+}
+
+int64_t whisper_full_get_segment_t1(struct whisper_context* /*ctx*/, int i_segment) {
+    const auto& s = mock_whisper::state();
+    if (i_segment < 0 || i_segment >= static_cast<int>(s.segment_t1.size()))
+        return 0;
+    return s.segment_t1[i_segment];
+}
+
+int whisper_full_n_tokens(struct whisper_context* /*ctx*/, int i_segment) {
+    const auto& s = mock_whisper::state();
+    if (i_segment < 0 || i_segment >= static_cast<int>(s.tokens.size()))
+        return 0;
+    return static_cast<int>(s.tokens[i_segment].size());
+}
+
+const char* whisper_full_get_token_text(struct whisper_context* /*ctx*/, int i_segment,
+                                        int i_token) {
+    auto& s = mock_whisper::state();
+    if (i_segment < 0 || i_segment >= static_cast<int>(s.tokens.size()))
+        return nullptr;
+    const auto& tokens = s.tokens[i_segment];
+    if (i_token < 0 || i_token >= static_cast<int>(tokens.size()))
+        return nullptr;
+    s.token_text_storage.push_back(tokens[i_token].text);
+    return s.token_text_storage.back().c_str();
+}
+
+whisper_token_data whisper_full_get_token_data(struct whisper_context* /*ctx*/, int i_segment,
+                                               int i_token) {
+    const auto& s = mock_whisper::state();
+    whisper_token_data data{};
+    data.p = 1.0F;
+    if (i_segment < 0 || i_segment >= static_cast<int>(s.tokens.size()))
+        return data;
+    const auto& tokens = s.tokens[i_segment];
+    if (i_token < 0 || i_token >= static_cast<int>(tokens.size()))
+        return data;
+    data.t0 = tokens[i_token].t0;
+    data.t1 = tokens[i_token].t1;
+    data.p = tokens[i_token].p;
+    return data;
+}
+
 } // extern "C"

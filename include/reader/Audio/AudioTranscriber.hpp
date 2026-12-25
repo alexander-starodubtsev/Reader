@@ -1,5 +1,7 @@
 #pragma once
 
+#include "reader/Sync/Transcript.hpp"
+
 #include <memory>
 #include <string>
 #include <vector>
@@ -65,6 +67,27 @@ class AudioTranscriber {
      *         processing fails.
      */
     std::string transcribeSamples(const std::vector<float>& samples);
+
+    /**
+     * @brief Transcribes samples and returns structured timestamps/tokens.
+     *
+     * Unlike transcribeSamples(), Whisper is asked for segment and token
+     * timestamps. All returned times are absolute book times offset by
+     * @p chunkStartSeconds (seconds). Token times are converted from
+     * Whisper's centiseconds.
+     *
+     * @param samples Audio samples (16 kHz, mono, float in [-1, 1]).
+     * @param chunkStartSeconds Absolute start time of the audio chunk.
+     *
+     * @return Structured transcript; empty if @p samples is empty or the
+     *         model produced no speech. @c noSpeech is set when there are
+     *         no segments and no error occurred.
+     *
+     * @throws std::runtime_error If language detection or audio
+     *         processing fails.
+     */
+    TranscriptResult transcribeSamplesDetailed(const std::vector<float>& samples,
+                                               double chunkStartSeconds = 0.0);
 
     /**
      * @brief Returns the currently active transcription language.

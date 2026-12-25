@@ -363,3 +363,78 @@ TEST_F(AudioTranscriberTest, SampleCountPropagatedPerCall) {
     at.transcribeSamples({0.1f, 0.2f, 0.3f, 0.4f, 0.5f});
     EXPECT_EQ(mock_whisper::state().last_full_n_samples, 5);
 }
+
+// ===========================================================================
+// transcribeSamplesDetailed — structured timestamps and tokens
+// ===========================================================================
+
+TEST_F(AudioTranscriberTest, DetailedEmptySamplesReturnsEmptyNoSpeech) {
+    AudioTranscriber at("/m.bin");
+    const auto result = at.transcribeSamplesDetailed({}, 12.5);
+    EXPECT_TRUE(result.segments.empty());
+    EXPECT_TRUE(result.noSpeech);
+    EXPECT_DOUBLE_EQ(result.chunkStartSeconds, 12.5);
+    EXPECT_DOUBLE_EQ(result.chunkEndSeconds, 12.5);
+    EXPECT_EQ(mock_whisper::state().full_calls, 0);
+}
+
+TEST_F(AudioTranscriberTest, DetailedTranscriptionReturnsAbsoluteTimestampsAndTokens) {
+    auto& s = mock_whisper::state();
+    s.lang_auto_detect_id = 0; // en
+    s.segments = {" Hello world! "};
+    s.segment_t0 = {100};
+    s.segment_t1 = {250};
+    s.tokens = {{{" Hello", 100, 150, 0.9F},
+                 {"<|endoftext|>", 150, 150, 0.1F},
+                 {"   ", 150, 155, 0.0F},
+                 {" world!", 160, 240, 0.8F}}};
+
+    AudioTranscriber at("/m.bin");
+    const auto result = at.transcribeSamplesDetailed({0.1f, 0.2f}, 10.0);
+
+    EXPECT_EQ(s.last_full_language, "en");
+    EXPECT_FALSE(s.last_full_no_timestamps);
+    EXPECT_TRUE(s.last_full_token_timestamps);
+    EXPECT_EQ(result.language, "en");
+    EXPECT_EQ(result.model, "/m.bin");
+    EXPECT_FALSE(result.noSpeech);
+    EXPECT_DOUBLE_EQ(result.chunkStartSeconds, 10.0);
+    EXPECT_DOUBLE_EQ(result.chunkEndSeconds, 12.5);
+    ASSERT_EQ(result.segments.size(), 1U);
+    const auto& segment = result.segments[0];
+    EXPECT_EQ(segment.text, " Hello world! ");
+    EXPECT_DOUBLE_EQ(segment.startSeconds, 11.0);
+    EXPECT_DOUBLE_EQ(segment.endSeconds, 12.5);
+    ASSERT_EQ(segment.words.size(), 2U);
+    EXPECT_EQ(segment.words[0].text, "Hello");
+    EXPECT_DOUBLE_EQ(segment.words[0].startSeconds, 11.0);
+    EXPECT_DOUBLE_EQ(segment.words[0].endSeconds, 11.5);
+    EXPECT_NEAR(segment.words[0].confidence, 0.9, 1e-6);
+    EXPECT_EQ(segment.words[1].text, "world!");
+    EXPECT_DOUBLE_EQ(segment.words[1].startSeconds, 11.6);
+    EXPECT_DOUBLE_EQ(segment.words[1].endSeconds, 12.4);
+    EXPECT_NEAR(segment.words[1].confidence, 0.8, 1e-6);
+}
+
+TEST_F(AudioTranscriberTest, DetailedTranscriptionWithNoSegmentsSetsNoSpeech) {
+    auto& s = mock_whisper::state();
+    s.lang_auto_detect_id = 0;
+    s.segments = {};
+
+    AudioTranscriber at("/m.bin");
+    const auto result = at.transcribeSamplesDetailed({0.1f}, 5.0);
+    EXPECT_TRUE(result.segments.empty());
+    EXPECT_TRUE(result.noSpeech);
+    EXPECT_DOUBLE_EQ(result.chunkStartSeconds, 5.0);
+    EXPECT_DOUBLE_EQ(result.chunkEndSeconds, 5.0);
+    EXPECT_EQ(s.full_calls, 1);
+}
+
+TEST_F(AudioTranscriberTest, DetailedTranscriptionPropagatesWhisperFailure) {
+    auto& s = mock_whisper::state();
+    s.lang_auto_detect_id = 0;
+    s.full_result = -1;
+
+    AudioTranscriber at("/m.bin");
+    EXPECT_THROW(at.transcribeSamplesDetailed({0.1f}, 0.0), std::runtime_error);
+}

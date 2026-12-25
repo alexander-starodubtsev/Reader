@@ -8,6 +8,14 @@
 
 namespace mock_whisper {
 
+/// A token returned by whisper_full_get_token_text()/get_token_data().
+struct MockToken {
+    std::string text;
+    int64_t t0 = 0; // centiseconds
+    int64_t t1 = 0; // centiseconds
+    float p = 1.0F;
+};
+
 /// Глобальное состояние мока. Тесты настраивают его перед вызовом
 /// AudioTranscriber и проверяют записанные вызовы после.
 struct State {
@@ -18,6 +26,11 @@ struct State {
     bool lang_str_returns_null = false; // whisper_lang_str -> nullptr
     int full_result = 0;                // 0 = успех, !=0 = ошибка
     std::vector<std::string> segments;  // тексты сегментов, возвращаемые whisper_full_*
+    /// Optional segment timestamps in centiseconds (indexed by segment).
+    std::vector<int64_t> segment_t0;
+    std::vector<int64_t> segment_t1;
+    /// Optional per-segment token lists (indexed by segment then token).
+    std::vector<std::vector<MockToken>> tokens;
 
     // ---------- Запись вызовов ----------
     int init_calls = 0;
@@ -58,6 +71,7 @@ struct State {
     // ---------- Хранилище возвращаемых строк (чтобы c_str() жил) ----------
     std::deque<std::string> lang_str_storage;
     std::deque<std::string> segment_text_storage;
+    std::deque<std::string> token_text_storage;
 
     void reset();
 };
