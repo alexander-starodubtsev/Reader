@@ -32,4 +32,5 @@ target_link_libraries(TestMain PUBLIC
 # Include test directories
 add_subdirectory(Storage)
 add_subdirectory(Text)
+add_subdirectory(Sync)
 add_subdirectory(Audio)

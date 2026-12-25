@@ -6,6 +6,10 @@ add_library(reader_audio STATIC
     ../Text/TextNormalizer.cpp
     ../Text/TextImporter.cpp
     ../Text/TextStore.cpp
+    ../Sync/SyncMap.cpp
+    ../Sync/SyncStore.cpp
+    ../Sync/Aligner.cpp
+    ../Sync/SyncService.cpp
 )
 
 target_include_directories(reader_audio
