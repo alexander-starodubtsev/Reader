@@ -3,6 +3,9 @@ add_library(reader_audio STATIC
     AudioTranscriber.cpp
     Decoder.cpp
     ../Storage/BookStore.cpp
+    ../Text/TextNormalizer.cpp
+    ../Text/TextImporter.cpp
+    ../Text/TextStore.cpp
 )
 
 target_include_directories(reader_audio
@@ -17,6 +20,8 @@ target_link_libraries(reader_audio
         whisper
         spdlog::spdlog
         sqlite_modern_cpp
+    PRIVATE
+        ZLIB::ZLIB
 )
 
 if(READER_ENABLE_COVERAGE)

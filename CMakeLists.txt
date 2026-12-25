@@ -101,6 +101,7 @@ endif()
 find_package(spdlog REQUIRED)
 find_package(SQLite3 REQUIRED)
 find_package(ffmpeg REQUIRED)
+find_package(ZLIB REQUIRED)
 # find_package(Qt6 REQUIRED COMPONENTS
 #     Core
 #     Widgets
