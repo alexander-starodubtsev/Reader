@@ -24,6 +24,17 @@ Run the tests:
 just test
 ```
 
+Run code quality checks:
+
+```bash
+just check-format   # clang-format 19 check
+just lint           # clang-tidy on project code (external/ excluded)
+just cppcheck       # cppcheck on project code (external/ excluded)
+just quality        # check-format + lint + cppcheck
+just verify         # test + quality
+```
+
+Pre-commit runs formatting, clang-tidy on staged sources, cppcheck and tests.
 See `just --list` for all available presets and recipes (release, sanitizers,
 coverage, formatting, linting, documentation).
 

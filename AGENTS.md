@@ -13,11 +13,11 @@ Fresh checkout setup:
 Other useful commands:
 - `just build` / `just run` — debug app at `build/debug/src/Reader`.
 - `just asan|ubsan|tsan|msan|asan-ubsan` — build + ctest with sanitizers.
-- `just format`, `just check-format` — clang-format over `src include tests` (CI clang-format job checks tracked C/C++ excluding `external/`).
-- `just lint` (clang-tidy), `just cppcheck`, `just verify` (test + format + lint + cppcheck), `just coverage` (GCC only).
+- `just format`, `just check-format` — clang-format 19 over `src include tests` (cross-platform CMake helper, excludes `external/`).
+- `just lint [files...]` (clang-tidy, project files only), `just fix [files...]`, `just cppcheck`, `just quality` (format + lint + cppcheck), `just verify` (test + quality), `just coverage` (GCC only).
 - Single gtest: `./build/tests/tests/Audio/AudioTests --gtest_filter='Suite.Test'` or `ctest --preset tests -R '<regex>'`.
 
-Presets require CMake >= 4.0 (per `CMakeLists.txt`), Ninja, Conan-provided deps, and `sccache` (set as compiler launcher). `just test-release` needs `just conan-release` first; dev presets use `build/conan/debug`.
+Presets require CMake >= 4.0 (per `CMakeLists.txt`), Ninja, Conan-provided deps, and `sccache` (set as compiler launcher). Dev/debug presets use `build/conan/debug`; release presets use `build/conan/release` (`just test-release` runs `just conan-release` itself). The justfile avoids bash-specific commands so recipes work on Linux, macOS and Windows. Pre-commit runs clang-format, clang-tidy on staged sources, cppcheck and tests.
 
 ## Flutter UI and C API
 
@@ -46,5 +46,5 @@ Presets require CMake >= 4.0 (per `CMakeLists.txt`), Ninja, Conan-provided deps,
 
 - `docs/audio-library.md` documents public audio API behavior and thread-safety; `docs/logging.md` documents `Logging::Init()`/`Get()`.
 - `docs/capi.md` and `docs/flutter-ui.md` document the C ABI and Flutter client; `docs/PROJECT_PLAN.md` tracks architecture/milestones/status.
-- Formatting: `.clang-format` (LLVM, 4 spaces, 100 cols); static analysis: `.clang-tidy` (bugprone/performance/portability/readability); pre-commit runs clang-format v19.1.0.
-- Active CI (`.github/workflows/code-quality.yml`) only checks formatting; tests and sanitizer workflows are commented out.
+- Formatting: `.clang-format` (LLVM, 4 spaces, 100 cols); static analysis: `.clang-tidy` (bugprone/performance/portability/readability); pre-commit runs clang-format v19.1.0, clang-tidy on staged sources, cppcheck and tests.
+- Active CI: `.github/workflows/tests.yml` builds and runs tests on Linux; `.github/workflows/code-quality.yml` runs formatting plus clang-tidy and cppcheck; `.github/workflows/sanitizers.yml` is manual (`workflow_dispatch`). External dependencies are treated as system headers and excluded from clang-tidy/cppcheck diagnostics.
