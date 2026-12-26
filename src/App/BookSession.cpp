@@ -43,7 +43,7 @@ BookSession::~BookSession() = default;
 void BookSession::prepare(bool prepareAudio) {
     store_->prepare();
     if (prepareAudio && !audio_) {
-        auto audio = std::make_unique<AudioFilesBase>(bookDir_);
+        auto audio = std::make_unique<AudioFilesBase>(*store_);
         audio->prepare();
         audio_ = std::move(audio);
     }

@@ -1,12 +1,14 @@
 #pragma once
 
-#include "FileInfo.hpp"
+#include "reader/Audio/FileInfo.hpp"
 
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
+
+class BookStore;
 
 /**
  * @brief Manages audiobook file metadata and playback progress.
@@ -40,7 +42,7 @@ class AudioFilesBase {
     static constexpr const char* kKeyTranscribe = "transcribe";
 
     /**
-     * @brief Constructs an AudioFilesBase instance.
+     * @brief Constructs an AudioFilesBase instance that owns its BookStore.
      *
      * Stores the absolute path to the audiobook directory.
      * Does not initialize the database.
@@ -51,6 +53,16 @@ class AudioFilesBase {
      *         or cannot be resolved.
      */
     explicit AudioFilesBase(const std::string& bookDir);
+
+    /**
+     * @brief Constructs an AudioFilesBase that shares an existing BookStore.
+     *
+     * Avoids opening a second SQLite connection to `.book_cache/meta.db`.
+     * The referenced BookStore must outlive this AudioFilesBase.
+     *
+     * @param store BookStore for the same audiobook directory.
+     */
+    explicit AudioFilesBase(BookStore& store);
 
     /**
      * @brief Destroys the AudioFilesBase instance.
