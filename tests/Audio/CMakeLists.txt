@@ -36,12 +36,11 @@ gtest_discover_tests(AudioTests)
 
 
 # ---------------------------------------------------------------------------
-# 2) TranscriberTests — a separate binary, WITHOUT reader_core and WITHOUT whisper
+# 2) TranscriberTests — links reader_core but satisfies Whisper symbols with a mock
 # ---------------------------------------------------------------------------
 add_executable(TranscriberTests
     Transcriber/AudioTranscriberTests.cpp
     Transcriber/mock_whisper.cpp
-    ${CMAKE_SOURCE_DIR}/src/Audio/AudioTranscriber.cpp
 )
 
 target_include_directories(TranscriberTests PRIVATE
@@ -53,6 +52,7 @@ target_include_directories(TranscriberTests PRIVATE
 
 target_link_libraries(TranscriberTests PRIVATE
     TestCommon
+    reader_core
     TestMain
     GTest::gtest
 )
