@@ -162,7 +162,7 @@ find_package(ZLIB REQUIRED)
 add_library(sqlite_modern_cpp INTERFACE)
 
 target_include_directories(sqlite_modern_cpp
-    INTERFACE
+    SYSTEM INTERFACE
         ${CMAKE_CURRENT_SOURCE_DIR}/external/sqlite_modern_cpp/hdr
 )
 
@@ -175,6 +175,22 @@ set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 
 add_subdirectory(external/whisper.cpp)
+
+# Treat whisper.cpp headers as system headers so compiler/clang-tidy
+# diagnostics stay focused on project code.
+function(reader_mark_include_system target)
+    if(TARGET ${target})
+        get_target_property(_include_dirs ${target} INTERFACE_INCLUDE_DIRECTORIES)
+        if(_include_dirs)
+            set_target_properties(${target} PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "")
+            target_include_directories(${target} SYSTEM INTERFACE ${_include_dirs})
+        endif()
+    endif()
+endfunction()
+
+foreach(_whisper_target IN ITEMS whisper parakeet ggml ggml-base)
+    reader_mark_include_system(${_whisper_target})
+endforeach()
 
 # ============================================
 # Project

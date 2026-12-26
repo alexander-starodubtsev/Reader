@@ -45,9 +45,12 @@ add_executable(TranscriberTests
 
 target_include_directories(TranscriberTests PRIVATE
     ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/Transcriber
+)
+
+target_include_directories(TranscriberTests SYSTEM PRIVATE
     ${CMAKE_SOURCE_DIR}/external/whisper.cpp/include
     ${CMAKE_SOURCE_DIR}/external/whisper.cpp/ggml/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/Transcriber
 )
 
 target_link_libraries(TranscriberTests PRIVATE
