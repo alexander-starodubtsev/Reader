@@ -5,7 +5,7 @@ add_executable(TextTests
 
 target_link_libraries(TextTests PRIVATE
     TestCommon
-    reader_audio
+    reader_core
     TestMain
     GTest::gtest
 )

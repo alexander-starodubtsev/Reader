@@ -27,7 +27,7 @@ add_executable(AudioTests
 
 target_link_libraries(AudioTests PRIVATE
     TestCommon
-    reader_audio
+    reader_core
     TestMain
     GTest::gtest
 )
@@ -36,7 +36,7 @@ gtest_discover_tests(AudioTests)
 
 
 # ---------------------------------------------------------------------------
-# 2) TranscriberTests — a separate binary, WITHOUT reader_audio and WITHOUT whisper
+# 2) TranscriberTests — a separate binary, WITHOUT reader_core and WITHOUT whisper
 # ---------------------------------------------------------------------------
 add_executable(TranscriberTests
     Transcriber/AudioTranscriberTests.cpp

@@ -9,7 +9,7 @@ add_executable(AppTests
 target_link_libraries(AppTests PRIVATE
     TestCommon
     reader_app
-    reader_audio
+    reader_core
     TestMain
     GTest::gtest
 )

@@ -1,7 +1,7 @@
-add_library(reader_audio STATIC
-    AudioFilesBase.cpp
-    AudioTranscriber.cpp
-    Decoder.cpp
+add_library(reader_core STATIC
+    ../Audio/AudioFilesBase.cpp
+    ../Audio/AudioTranscriber.cpp
+    ../Audio/Decoder.cpp
     ../Storage/BookStore.cpp
     ../Text/TextNormalizer.cpp
     ../Text/TextImporter.cpp
@@ -12,12 +12,12 @@ add_library(reader_audio STATIC
     ../Sync/SyncService.cpp
 )
 
-target_include_directories(reader_audio
+target_include_directories(reader_core
     PUBLIC
         ${PROJECT_SOURCE_DIR}/include
 )
 
-target_link_libraries(reader_audio
+target_link_libraries(reader_core
     PUBLIC
         ffmpeg::ffmpeg
         SQLite::SQLite3
@@ -29,5 +29,5 @@ target_link_libraries(reader_audio
 )
 
 if(READER_ENABLE_COVERAGE)
-    target_link_libraries(reader_audio PRIVATE reader_coverage)
+    target_link_libraries(reader_core PRIVATE reader_coverage)
 endif()

@@ -4,7 +4,7 @@ add_executable(StorageTests
 
 target_link_libraries(StorageTests PRIVATE
     TestCommon
-    reader_audio
+    reader_core
     TestMain
     GTest::gtest
 )

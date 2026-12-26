@@ -14,7 +14,7 @@ target_include_directories(reader_app
 
 target_link_libraries(reader_app
     PUBLIC
-        reader_audio
+        reader_core
 )
 
 if(READER_ENABLE_COVERAGE)

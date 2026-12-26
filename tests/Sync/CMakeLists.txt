@@ -5,7 +5,7 @@ add_executable(SyncTests
 
 target_link_libraries(SyncTests PRIVATE
     TestCommon
-    reader_audio
+    reader_core
     TestMain
     GTest::gtest
 )

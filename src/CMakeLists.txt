@@ -2,7 +2,7 @@ add_executable(Reader
     main.cpp
 )
 
-add_subdirectory(Audio)
+add_subdirectory(Core)
 add_subdirectory(App)
 add_subdirectory(Capi)
 
@@ -12,5 +12,5 @@ target_include_directories(Reader PRIVATE
 
 target_link_libraries(Reader PRIVATE
     spdlog::spdlog
-    reader_audio
+    reader_core
 )
