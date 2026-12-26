@@ -1,6 +1,10 @@
 name: Code Quality
 
 on:
+  push:
+    branches:
+      - main
+      - develop
   pull_request:
     branches:
       - main
@@ -10,39 +14,69 @@ on:
       - synchronize
       - reopened
       - ready_for_review
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  clang-format:
-    if: github.event.pull_request.draft == false
+  formatting:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
+      - name: Install just
+        uses: extractions/setup-just@v2
+
+      - name: Install tools
+        run: |
+          pipx install "clang-format==19.1.0"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Check formatting
+        run: just check-format
+
+  static-analysis:
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-          submodules: false
+          submodules: recursive
 
-      - name: Install clang-format
+      - name: Install just
+        uses: extractions/setup-just@v2
+
+      - name: Install tools
         run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*msprod* || true
           sudo apt-get update
-          sudo apt-get install -y clang-format
+          sudo apt-get install -y ninja-build sccache pkg-config clang-tidy cppcheck autoconf automake libtool make m4 bison flex nasm yasm
+          pipx install cmake
+          pipx install conan
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Check formatting
-        shell: bash
+      - name: Cache Conan packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.conan2
+          key: conan-${{ runner.os }}-Debug-${{ hashFiles('conanfile.txt', 'conanfile.py', 'conan.lock') }}
+          restore-keys: |
+            conan-${{ runner.os }}-Debug-
+
+      - name: Install Conan dependencies
         run: |
-          git ls-files -z -- \
-            '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' \
-            ':(exclude)external/*' \
-            ':(exclude)third_party/*' \
-            ':(exclude)build/*' \
-            ':(exclude)vendor/*' \
-            | while IFS= read -r -d '' f; do
-                [ -f "$f" ] && printf '%s\0' "$f"
-              done \
-            | xargs -0 -r clang-format --dry-run --Werror
+          conan profile detect --force
+          just conan-debug
+
+      - name: Run clang-tidy
+        run: just lint
+
+      - name: Run cppcheck
+        run: just cppcheck
