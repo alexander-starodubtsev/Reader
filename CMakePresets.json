@@ -5,15 +5,13 @@
         "minor": 25,
         "patch": 0
     },
-
     "configurePresets": [
         {
             "name": "base",
             "hidden": true,
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build/${presetName}",
-            "toolchainFile": "${sourceDir}/build/conan/${presetName}/conan_toolchain.cmake",
-
+            "toolchainFile": "${sourceDir}/build/conan/debug/conan_toolchain.cmake",
             "cacheVariables": {
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
                 "CMAKE_CXX_STANDARD": "20",
@@ -29,152 +27,126 @@
                 }
             }
         },
-
         {
             "name": "debug",
             "displayName": "Debug",
             "inherits": "base",
-
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Debug"
             }
         },
-
         {
             "name": "release",
             "displayName": "Release",
             "inherits": "base",
-
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release"
-            }
+            },
+            "toolchainFile": "${sourceDir}/build/conan/release/conan_toolchain.cmake"
         },
-
         {
             "name": "relwithdebinfo",
             "displayName": "Release with Debug Info",
             "inherits": "base",
-
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "RelWithDebInfo"
-            }
+            },
+            "toolchainFile": "${sourceDir}/build/conan/release/conan_toolchain.cmake"
         },
-
         {
             "name": "minsizerel",
             "displayName": "MinSizeRel",
             "inherits": "base",
-
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "MinSizeRel"
-            }
+            },
+            "toolchainFile": "${sourceDir}/build/conan/release/conan_toolchain.cmake"
         },
-
         {
             "name": "tests",
             "displayName": "Debug + Tests",
             "inherits": "debug",
             "toolchainFile": "${sourceDir}/build/conan/debug/conan_toolchain.cmake",
-
             "cacheVariables": {
                 "READER_BUILD_TESTS": "ON"
             }
         },
-
         {
             "name": "tests-release",
             "displayName": "Release + Tests",
             "inherits": "release",
-
             "cacheVariables": {
                 "READER_BUILD_TESTS": "ON"
             }
         },
-
         {
             "name": "docs",
             "displayName": "Documentation",
             "inherits": "debug",
             "toolchainFile": "${sourceDir}/build/conan/debug/conan_toolchain.cmake",
-
             "cacheVariables": {
                 "READER_BUILD_DOCS": "ON"
             }
         },
-
         {
             "name": "full",
             "displayName": "Debug + Tests + Documentation",
             "inherits": "debug",
-
             "cacheVariables": {
                 "READER_BUILD_TESTS": "ON",
                 "READER_BUILD_DOCS": "ON"
             }
         },
-
         {
             "name": "asan",
             "displayName": "AddressSanitizer",
             "inherits": "tests",
-
             "cacheVariables": {
                 "READER_ENABLE_ASAN": "ON"
             }
         },
-
         {
             "name": "ubsan",
             "displayName": "UndefinedBehaviorSanitizer",
             "inherits": "tests",
-
             "cacheVariables": {
                 "READER_ENABLE_UBSAN": "ON"
             }
         },
-
         {
             "name": "tsan",
             "displayName": "ThreadSanitizer",
             "inherits": "tests",
-
             "cacheVariables": {
                 "READER_ENABLE_TSAN": "ON"
             }
         },
-
         {
             "name": "msan",
             "displayName": "MemorySanitizer",
             "inherits": "tests",
-
             "cacheVariables": {
                 "READER_ENABLE_MSAN": "ON"
             }
         },
-
         {
             "name": "asan-ubsan",
             "displayName": "Address + Undefined Behavior Sanitizers",
             "inherits": "tests",
-
             "cacheVariables": {
                 "READER_ENABLE_ASAN": "ON",
                 "READER_ENABLE_UBSAN": "ON"
             }
         },
-
         {
             "name": "coverage",
             "displayName": "Debug + Tests + Coverage",
             "inherits": "tests",
-
             "cacheVariables": {
                 "READER_ENABLE_COVERAGE": "ON"
             }
         }
     ],
-
     "buildPresets": [
         {
             "name": "debug",
@@ -189,8 +161,16 @@
             "configurePreset": "relwithdebinfo"
         },
         {
+            "name": "minsizerel",
+            "configurePreset": "minsizerel"
+        },
+        {
             "name": "tests",
             "configurePreset": "tests"
+        },
+        {
+            "name": "tests-release",
+            "configurePreset": "tests-release"
         },
         {
             "name": "docs",
@@ -225,7 +205,6 @@
             "configurePreset": "coverage"
         }
     ],
-
     "testPresets": [
         {
             "name": "tests",
@@ -262,10 +241,23 @@
                 "outputOnFailure": true
             }
         },
-
+        {
+            "name": "asan-ubsan",
+            "configurePreset": "asan-ubsan",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
         {
             "name": "coverage",
             "configurePreset": "coverage",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "tests-release",
+            "configurePreset": "tests-release",
             "output": {
                 "outputOnFailure": true
             }
