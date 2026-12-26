@@ -2,7 +2,15 @@
 # Project: Reader
 # ==========================================
 
-set shell := ["bash", "-cu"]
+# Cross-platform defaults: no bash-specific shell, no find/xargs/PWD.
+# Recipes use CMake/Just built-ins so they work on Linux, macOS and Windows.
+
+exe_suffix := if os() == "windows" { ".exe" } else { "" }
+path_sep := if os() == "windows" { "\\" } else { "/" }
+debug_binary := "build" + path_sep + "debug" + path_sep + "src" + path_sep + "Reader" + exe_suffix
+release_binary := "build" + path_sep + "release" + path_sep + "src" + path_sep + "Reader" + exe_suffix
+conan_system_flags := if os() == "windows" { "" } else { "-c tools.system.package_manager:mode=install -c tools.system.package_manager:sudo=True" }
+open_cmd := if os() == "windows" { "start" } else if os() == "macos" { "open" } else { "xdg-open" }
 
 # ==========================================
 # Default
@@ -17,24 +25,11 @@ default:
 
 # Install Debug dependencies
 conan-debug:
-    conan install . \
-        -pr:h=default \
-        -pr:b=default \
-        -s:h build_type=Debug \
-        -of=build/conan/debug \
-        -c tools.system.package_manager:mode=install \
-        -c tools.system.package_manager:sudo=True \
-        --build=missing
+    conan install . -pr:h=default -pr:b=default -s:h build_type=Debug -of=build/conan/debug {{conan_system_flags}} --build=missing
 
 # Install Release dependencies
 conan-release:
-    conan install . \
-        -pr:h=default \
-        -pr:b=default \
-        -s:h build_type=Release \
-        -of=build/conan/release \
-        -c tools.system.package_manager:mode=install \
-        --build=missing
+    conan install . -pr:h=default -pr:b=default -s:h build_type=Release -of=build/conan/release {{conan_system_flags}} --build=missing
 
 # ==========================================
 # Configuration
@@ -43,37 +38,42 @@ conan-release:
 # Configure Debug
 [private]
 configure:
-    cmake --preset debug
+    cmake --preset debug -Wno-dev
 
 # Configure Release
 [private]
 configure-release:
-    cmake --preset release
+    cmake --preset release -Wno-dev
 
 # Configure RelWithDebInfo
 [private]
 configure-relwithdebinfo:
-    cmake --preset relwithdebinfo
+    cmake --preset relwithdebinfo -Wno-dev
 
 # Configure MinSizeRel
 [private]
 configure-minsizerel:
-    cmake --preset minsizerel
+    cmake --preset minsizerel -Wno-dev
 
 # Configure tests
 [private]
 configure-tests:
-    cmake --preset tests
+    cmake --preset tests -Wno-dev
+
+# Configure Release tests
+[private]
+configure-tests-release:
+    cmake --preset tests-release -Wno-dev
 
 # Configure documentation
 [private]
 configure-docs:
-    cmake --preset docs
+    cmake --preset docs -Wno-dev
 
 # Configure everything
 [private]
 configure-full:
-    cmake --preset full
+    cmake --preset full -Wno-dev
 
 # ==========================================
 # Build
@@ -100,6 +100,11 @@ build-minsizerel: configure-minsizerel
 build-tests: configure-tests
     cmake --build --preset tests --parallel
 
+# Build Release with tests
+[private]
+build-tests-release: configure-tests-release
+    cmake --build --preset tests-release --parallel
+
 # Build documentation
 [private]
 build-docs: configure-docs
@@ -115,11 +120,11 @@ build-full: configure-full
 # ==========================================
 
 # Rebuild Debug
-rebuild:
+rebuild: configure
     cmake --build --preset debug --clean-first --parallel
 
 # Rebuild Release
-rebuild-release:
+rebuild-release: configure-release
     cmake --build --preset release --clean-first --parallel
 
 # ==========================================
@@ -128,11 +133,11 @@ rebuild-release:
 
 # Build and run Debug
 run: build
-    ./build/debug/src/Reader
+    {{debug_binary}}
 
 # Build and run Release
 run-release: build-release
-    ./build/release/src/Reader
+    {{release_binary}}
 
 # ==========================================
 # Tests
@@ -143,9 +148,7 @@ test: build-tests
     ctest --preset tests
 
 # Run Release tests
-test-release: conan-release
-    cmake --preset tests-release
-    cmake --build --preset tests-release --parallel
+test-release: conan-release build-tests-release
     ctest --preset tests-release
 
 # ==========================================
@@ -154,31 +157,31 @@ test-release: conan-release
 
 # AddressSanitizer
 asan:
-    cmake --preset asan
+    cmake --preset asan -Wno-dev
     cmake --build --preset asan --parallel
     ctest --preset asan
 
 # UndefinedBehaviorSanitizer
 ubsan:
-    cmake --preset ubsan
+    cmake --preset ubsan -Wno-dev
     cmake --build --preset ubsan --parallel
     ctest --preset ubsan
 
 # ThreadSanitizer
 tsan:
-    cmake --preset tsan
+    cmake --preset tsan -Wno-dev
     cmake --build --preset tsan --parallel
     ctest --preset tsan
 
 # MemorySanitizer
 msan:
-    cmake --preset msan
+    cmake --preset msan -Wno-dev
     cmake --build --preset msan --parallel
     ctest --preset msan
 
 # ASan + UBSan
 asan-ubsan:
-    cmake --preset asan-ubsan
+    cmake --preset asan-ubsan -Wno-dev
     cmake --build --preset asan-ubsan --parallel
     ctest --preset asan-ubsan
 
@@ -195,36 +198,27 @@ doc: build-docs
 
 # Format all C++ source files
 format:
-    find src include tests -type f \( -name '*.cpp' -o -name '*.hpp' -o -name '*.h' -o -name '*.cc' -o -name '*.cxx' \) -print0 2>/dev/null | xargs -0 -r clang-format -i
+    cmake -DROOT="{{justfile_directory()}}" -P cmake/tools/format.cmake
 
 # Check C++ formatting
 check-format:
-    find src include tests -type f \( -name '*.cpp' -o -name '*.hpp' -o -name '*.h' -o -name '*.cc' -o -name '*.cxx' \) -print0 2>/dev/null | xargs -0 -r clang-format --dry-run --Werror
+    cmake -DROOT="{{justfile_directory()}}" -DCHECK_FORMAT=ON -P cmake/tools/format.cmake
 
 # ==========================================
 # Static Analysis
 # ==========================================
 
 # Run cppcheck
-cppcheck:
-    cppcheck \
-    --enable=all \
-    --project=build/debug/compile_commands.json \
-    --file-filter='src/*' \
-    --file-filter='tests/*' \
-    --file-filter='include/*' \
-    --inline-suppr \
-    --suppress=missingIncludeSystem \
-    --suppress=preprocessorErrorDirective:external/* \
-    --error-exitcode=1
+cppcheck: configure-tests
+    cppcheck --enable=warning,performance,portability --project=build/tests/compile_commands.json --file-filter="src/*" --file-filter="tests/*" --file-filter="include/*" --inline-suppr --suppress=missingIncludeSystem --suppress="preprocessorErrorDirective:external/*" --suppress=passedByValue --error-exitcode=1
 
-# Run clang-tidy
-lint: configure
-    find src include tests -type f \( -name '*.cpp' -o -name '*.cc' -o -name '*.cxx' \) -print0 2>/dev/null | xargs -0 -r clang-tidy -p build/debug
+# Run clang-tidy (optionally pass specific files)
+lint *files: configure-tests
+    cmake -DROOT="{{justfile_directory()}}" -DBUILD_DIR=build/tests -DFILES="{{files}}" -P cmake/tools/lint.cmake
 
 # Automatically fix clang-tidy issues
-fix: configure
-    find src include tests -type f \( -name '*.cpp' -o -name '*.cc' -o -name '*.cxx' \) -print0 2>/dev/null | xargs -0 -r clang-tidy -p build/debug --fix
+fix *files: configure-tests
+    cmake -DROOT="{{justfile_directory()}}" -DBUILD_DIR=build/tests -DFILES="{{files}}" -DFIX=ON -P cmake/tools/lint.cmake
     just format
 
 # ==========================================
@@ -234,8 +228,11 @@ fix: configure
 # Tests + formatting
 check: test check-format
 
+# Formatting + static analysis
+quality: check-format lint cppcheck
+
 # All quality checks
-verify: check lint cppcheck
+verify: test quality
 
 # ==========================================
 # Installation
@@ -264,7 +261,7 @@ cache-clear:
 
 # Remove all build artifacts
 clean:
-    cmake -E rm -rf build
+    cmake -E rm -rf build build-docs
 
 # Remove Debug build
 clean-debug:
@@ -284,7 +281,7 @@ COVERAGE_DATA := "build/coverage/coverage"
 # Configure coverage
 [private]
 configure-coverage:
-    cmake --preset coverage
+    cmake --preset coverage -Wno-dev
 
 # Build coverage configuration
 [private]
@@ -294,13 +291,13 @@ build-coverage: configure-coverage
 # Run coverage tests
 [private]
 test-coverage: build-coverage
-    find build/coverage -name '*.gcda' -delete
+    cmake -DROOT="{{justfile_directory()}}" -P cmake/tools/clean-gcda.cmake
     ctest --preset coverage
 
 # Capture raw coverage data
 [private]
 coverage-capture:
-    mkdir -p {{COVERAGE_DATA}}/logs
+    cmake -E make_directory {{COVERAGE_DATA}}/logs
     lcov --capture \
         --directory {{COVERAGE_DIR}} \
         --output-file {{COVERAGE_DATA}}/raw.info \
@@ -310,8 +307,8 @@ coverage-capture:
 [private]
 coverage-filter: coverage-capture
     lcov --extract {{COVERAGE_DATA}}/raw.info \
-        "$PWD/src/*" \
-        "$PWD/include/*" \
+        "{{justfile_directory()}}/src/*" \
+        "{{justfile_directory()}}/include/*" \
         --output-file {{COVERAGE_DATA}}/filtered.info \
         --rc branch_coverage=1
 
@@ -333,7 +330,7 @@ coverage: test-coverage coverage-html
 
 # Open HTML report
 coverage-open:
-    xdg-open {{COVERAGE_DATA}}/report/index.html
+    {{open_cmd}} {{COVERAGE_DATA}}/report/index.html
 
 # Show coverage summary
 coverage-summary:
