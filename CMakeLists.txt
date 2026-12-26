@@ -25,7 +25,51 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(READER_BUILD_TESTS "Build tests" OFF)
 option(READER_BUILD_DOCS "Build documentation" OFF)
-option(ENABLE_COVERAGE "Enable code coverage" OFF)
+option(READER_ENABLE_COVERAGE "Enable code coverage (GCC only)" OFF)
+option(READER_ENABLE_ASAN "Enable AddressSanitizer" OFF)
+option(READER_ENABLE_UBSAN "Enable UndefinedBehaviorSanitizer" OFF)
+option(READER_ENABLE_TSAN "Enable ThreadSanitizer" OFF)
+option(READER_ENABLE_MSAN "Enable MemorySanitizer (Clang only)" OFF)
+
+# ============================================
+# Sanitizers
+# ============================================
+
+if(READER_ENABLE_TSAN AND
+   (READER_ENABLE_ASAN OR READER_ENABLE_UBSAN OR READER_ENABLE_MSAN))
+    message(FATAL_ERROR "ThreadSanitizer cannot be combined with ASan, UBSan, or MSan")
+endif()
+
+if(READER_ENABLE_MSAN AND (READER_ENABLE_ASAN OR READER_ENABLE_UBSAN))
+    message(FATAL_ERROR "MemorySanitizer cannot be combined with ASan or UBSan")
+endif()
+
+set(READER_SANITIZER_FLAGS "")
+
+if(READER_ENABLE_ASAN)
+    list(APPEND READER_SANITIZER_FLAGS -fsanitize=address -fno-omit-frame-pointer)
+endif()
+
+if(READER_ENABLE_UBSAN)
+    list(APPEND READER_SANITIZER_FLAGS -fsanitize=undefined -fno-omit-frame-pointer)
+endif()
+
+if(READER_ENABLE_TSAN)
+    list(APPEND READER_SANITIZER_FLAGS -fsanitize=thread -fno-omit-frame-pointer)
+endif()
+
+if(READER_ENABLE_MSAN)
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR "MemorySanitizer requires Clang")
+    endif()
+    list(APPEND READER_SANITIZER_FLAGS -fsanitize=memory -fno-omit-frame-pointer)
+endif()
+
+if(READER_SANITIZER_FLAGS)
+    message(STATUS "Reader: sanitizer flags: ${READER_SANITIZER_FLAGS}")
+    add_compile_options(${READER_SANITIZER_FLAGS})
+    add_link_options(${READER_SANITIZER_FLAGS})
+endif()
 
 # ============================================
 # Doxygen
