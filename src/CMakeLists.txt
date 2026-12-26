@@ -3,6 +3,8 @@ add_executable(Reader
 )
 
 add_subdirectory(Audio)
+add_subdirectory(App)
+add_subdirectory(Capi)
 
 target_include_directories(Reader PRIVATE
     ${PROJECT_SOURCE_DIR}/include

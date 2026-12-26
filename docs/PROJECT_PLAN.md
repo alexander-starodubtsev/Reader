@@ -23,49 +23,82 @@ The synchronization layer must be invisible in normal use:
 
 ## 2. Current state and starting point
 
-Existing code:
+Implemented core (`reader_audio`, FFmpeg + SQLite FTS5 + whisper.cpp + spdlog):
 
-- `include/reader/Audio/`: public API (`AudioFilesBase`, `Decoder`, `AudioTranscriber`, `AudioTarget`, `FileInfo`).
-- `src/Audio/` → static library `reader_audio` using FFmpeg, SQLite, whisper.cpp, spdlog.
-- `AudioFilesBase`: scans an audiobook directory, probes files with FFmpeg, stores file metadata in `.book_cache/meta.db` (SQLite, WAL), stores positions in `book_meta`, and is thread-safe via an internal mutex. `locateByTime()` currently reads all file rows and sums durations per call.
-- `Decoder`: sequential decode, seek, jump, absolute/relative position; not thread-safe, one instance per user/worker.
-- `AudioTranscriber`: loads a Whisper model, transcribes raw float samples, caches detected language; returns only plain text, has no timestamps, and is not thread-safe.
-- `src/main.cpp`: prototype CLI that hardcodes `books/my-book` and `external/whisper.cpp/models/ggml-tiny.bin`, transcribes a few 30-second chunks, and saves progress.
-- Tests: GoogleTest, `AudioTests` for decoder/file base and a mock-whisper `TranscriberTests`.
+- `include/reader/Audio`, `src/Audio`: `AudioFilesBase` (scan/probe metadata in `.book_cache/meta.db`, positions/book_meta), `Decoder` (FFmpeg decode/seek/resample, one per worker), `AudioTranscriber` (Whisper + plain/detailed timestamped results).
+- `include/reader/Storage`, `src/Storage`: `BookStore` with schema version 3 and forward migrations; shared WAL connection, busy timeout.
+- `include/reader/Text`, `src/Text`: canonical text model (`text_documents`/`text_nodes`/`tokens`), normalizer, TXT/FB2/EPUB importer, FTS5 indexed search with snippets/paging.
+- `include/reader/Sync`, `src/Sync`: structured transcripts, `AnchorStore`/`TranscriptStore`/`CoverageStore`, `SyncMap` interpolation, `Aligner`, `SyncService` (local window prediction/alignment, coverage, cache).
+- `src/main.cpp` is still a prototype CLI (hardcoded book/model path).
 
-Not yet implemented: text ingestion/model, search index, anchors/mapping, background scheduler, multi-book library, UI. There is no existing instruction/architecture document beyond `docs/audio-library.md` and `docs/logging.md`.
+Implemented application services (`reader_app`, UI-agnostic, in `include/reader/App`, `src/App`):
+
+- `JobScheduler`: bounded worker pool, P0–P4 priority queues, reserved foreground capacity, dedupe/replace, cooperative cancellation via `JobContext::checkpoint()`, `cancelMatching`, shutdown.
+- `LibraryService`: global library registry DB (`books` table: dir, title, author, text source, added/opened timestamps).
+- `BookSession`: opens BookStore + optional AudioFilesBase, exposes text/search/sync, persists text and audio positions, publishes `BookEvent`s.
+- `TranscriberPool`/`Transcriber`: bounded Whisper context pool; pluggable factory (fake transcriber in tests).
+- `SyncPipeline`: per-book on-demand sync jobs: chunk grid → coverage check → transcript cache → FFmpeg decode → transcribe → `SyncService::alignTranscript`; failure recorded per chunk; restart/cancel safe; `requestRange`/`requestAround`/`cancelAll`.
+- `PlaybackController` + `AudioOutput`/`NullAudioOutput`: decode-ahead worker, async seek, state/position clock from output; real device output adapter still to be provided by the UI/platform layer. Playback speed control is not implemented yet.
+- Tests: GoogleTest suites for Audio/Storage/Text/Sync and `AppTests` (scheduler priority/preemption/cancel/dedupe, library registry, book session persistence/events, sync pipeline cache/failure/cancellation, playback lifecycle).
+
+Implemented C ABI (`reader_capi`, shared library in `src/Capi`, header `include/reader/capi/reader_capi.h`):
+
+- Opaque `ReaderEngine*` / `ReaderBook*` handles; UTF-8 JSON strings owned by caller and freed with `reader_free()`; thread-local errors via `reader_last_error()`; ABI version query.
+- Library registry, book open/close/info, text import/nodes/token lookup, FTS5 search, sync requests/snapshot/map/coverage, playback controls/state, persisted positions, job stats and polled event queue (`text_imported`, `sync_map_changed`, `position_changed`, `playback_state`).
+- Playback currently uses `NullAudioOutput` (silent simulated real-time clock). Sync requests fail cleanly when `model_path` is empty.
+- Dart FFI bindings and backend in `reader_ui/lib/native/`; `CapiTests` GoogleTest suite plus real FFI Flutter test in `reader_ui/test/native_backend_test.dart`.
+
+Implemented Flutter UI vertical slice (`reader_ui/`, Material 3, `dart:ffi`):
+
+- G0 shell: library shelf with add/edit/remove/refresh/open; reader view with virtualized paragraph/heading blocks and text-position restore; text file import dialog.
+- G1 reading + playback: sync snapshot polling and active-sentence highlight, play/pause/stop/seek bar with elapsed/time-left and job/sync indicator, tap-in-paragraph text-to-audio mapping, periodic position persistence; debounced FTS5 search panel with snippets, paging, prefix/relevance toggles and hit-to-text+audio jump.
+- Widget tests use an in-memory fake backend; FFI integration test runs the real shared library when built.
+- Tooling status: Flutter 3.50.4 installed at `/home/alex/development/flutter`; `flutter test` and `flutter analyze` pass (a few style infos). Linux desktop build is not yet verified here because GTK 3 development packages are missing; Android SDK and a Mac/iOS toolchain are not installed. Real platform `AudioOutput`, playback speed control, chapters drawer, annotations/bookmarks/highlights, persons, statistics, settings, packaging and third-party license screen remain to be built.
+
+See `docs/capi.md` and `docs/flutter-ui.md` for API/integration details and current limitations.
 
 ## 3. Target architecture
 
 ```
-UI (framework TBD, kept thin)
-  │  reads immutable view snapshots, sends user intents
+Flutter UI (Android / iOS / Windows / macOS / Linux, Dart widgets)
+  │  intents + snapshots/events over dart:ffi
   ▼
-Application / BookSession layer
-  ├─ LibraryService       opened books, recent positions, per-book state
-  ├─ BookSession          text view, current position, sync map, events
-  ├─ SearchService        indexed queries, snippets, occurrence list
-  └─ SyncService          anchors, mapping, coverage, on-demand requests
+reader_capi (implemented C ABI in src/Capi: handles, UTF-8 JSON/structs, event queue)
+  │
+  ▼
+reader_app (C++20, UI-agnostic)
+  ├─ LibraryService       global registry, book import/remove, recent books
+  ├─ BookSession          opened text/search/sync, positions, events
+  ├─ SyncPipeline         coverage → decode → transcribe(cache) → align → anchors
+  ├─ PlaybackController   playback state/position, async seek, AudioOutput sink
+  ├─ JobScheduler         P0–P4 priority, cancellation, reserved capacity
+  └─ (planned) MultiBookCoordinator, AnnotationService, StatsService, ImportService
           │
           ▼
-Background runtime
-  ├─ JobScheduler         priority, cancellation, per-book queues, capacity limits
-  ├─ Audio pipeline       Decode range → Transcribe → Align → Anchor
-  ├─ Text pipeline        Parse/import → Normalize/tokenize → Index
-  └─ Storage writer       batched SQLite WAL writes, recovery/checkpoints
-          │
-          ▼
+reader_core (existing reader_audio: Audio, Storage, Text, Sync)
+  │
+  ▼
 Per-book storage (`.book_cache/meta.db`, SQLite + FTS5)
-  files, book_meta, text nodes/tokens, search index, transcripts, anchors,
-  coverage/progress, schema migrations
+  files, book_meta, text nodes/tokens, FTS5, transcripts, anchors, coverage,
+  processing_state, schema migrations; plus global `library.db` for the shelf
 ```
 
 Key boundary rules:
 
-- The core (`reader_audio`, storage, scheduling, search, sync) must be UI-agnostic. UI only consumes snapshots/events and issues intents.
+- The core (`reader_audio`, storage, scheduling, search, sync) and `reader_app` must be UI-agnostic. UI only consumes snapshots/events and issues intents through `reader_capi`.
 - UI thread never runs FFmpeg, Whisper, text parsing, full-text search over large result sets, or long SQLite transactions.
-- `Decoder` remains single-threaded and owned per worker; `AudioTranscriber` remains non-thread-safe and is owned by one worker/context at a time. `AudioFilesBase` may remain the shared thread-safe metadata facade.
+- `Decoder` remains single-threaded and owned per worker; `AudioTranscriber` remains non-thread-safe and is owned by one worker/context at a time (via `TranscriberPool`). `AudioFilesBase` may remain the shared thread-safe metadata facade.
 - A shared `BookStore` owns schema/migrations and serializes writes; hot reads use in-memory snapshots or short SQLite reads. Do not spread raw SQL across UI and audio code.
+- Heavy work is scheduled through `JobScheduler`; every persistent step checks coverage/cache first so cancellation/restart resumes without redoing work.
+
+### UI stack and licensing decision
+
+- **Flutter (BSD-3-Clause) for the UI, C++20 for everything else.** Flutter is free for Android, iOS, Windows, macOS and Linux, mobile-first, and integrates with the core through `dart:ffi` and a stable C ABI (`reader_capi`). Qt was rejected: Qt open source is LGPLv3 and free on desktop/Android with dynamic linking, but iOS is static-only and App Store distribution under LGPL effectively requires a commercial Qt license; the project must not depend on paid licenses.
+- The project remains MIT. All Flutter/Dart dependencies chosen must be permissive (BSD/MIT/Apache-2.0); ship a third-party licenses/acknowledgements screen.
+- **FFmpeg is LGPL-2.1+** (build without `--enable-gpl` and `--enable-nonfree`). Desktop/Android can link dynamically. iOS links statically, so shipping under LGPL requires publishing the exact FFmpeg source plus relinkable object files/build info for each release, or using platform decoders on iOS. Legal review is needed before App Store submission; this is a compliance obligation, not a payment.
+- whisper.cpp is MIT; SQLite is public domain; spdlog is MIT.
+- Delivery order: Android first, iOS via a Mac (friend has one), desktop later. Phones restrict background transcription by default (e.g. charging/idle only setting); desktop is the processing workhorse. Reading/search/playback stay instant on all platforms.
+- Platform playback: implement `AudioOutput` with a native adapter (AAudio/CoreAudio/WASAPI/ALSA or a permissively licensed single-header backend) behind the existing interface; Flutter never decodes audio itself.
 
 ## 4. Text model and fast search
 
@@ -206,6 +239,11 @@ Per-book `.book_cache/meta.db` already exists; extend it rather than creating a 
 - WAL + `busy_timeout`, one writer, snapshot reads; avoid holding locks during Whisper/FFmpeg work.
 - Library-wide state (list of known books, paths, recent books/positions) needs a small application-level registry (either a global DB/config or explicit library folder scanning). Keep per-book data self-contained in `.book_cache/`.
 
+Planned GUI-facing tables (add via next per-book migration; keep data per book):
+- `bookmarks` (node/token/char offset, label, created_at), `highlights` (start/end offsets, color, note, created_at), optional `entities` (persons/places mentions) later.
+- `reading_sessions` (start/end time, mode text/audio, tokens read, seconds listened) to derive books/year, hours, streaks and reading speed.
+- Global `library.db` already stores the shelf (`books`: dir, title, author, text source, timestamps); recent positions remain in each book's `book_meta`.
+
 ## 8. Performance engineering plan
 
 Performance is a requirement, so every major milestone includes measurement before optimization:
@@ -246,19 +284,32 @@ Performance is a requirement, so every major milestone includes measurement befo
 - Tests: synthetic aligned sequences with substitutions/insertions/deletions/noise, missing/extra audio, silence/intro, drift, duplicate text, low-confidence fallback, monotonicity; optional real-audio fixture test outside hard CI dependency on a model.
 - Exit: anchors generated every nominal minute around a requested position with high confidence on reference fixtures; alignment does not scan the full book in the common case; restart resumes without redoing cached chunks.
 
-### Phase 3 — Background scheduler, multi-book, and sync service
+### Phase 3 — Background scheduler, multi-book, and sync service [In progress]
 
-- Implement priority queues, cooperative cancellation/checkpointing, worker/model pools, single writer/batched storage, per-book budgets, idle work on other books, and P0 destination handling.
-- Wire `SyncService`/`BookSession` events: on-demand alignment near playhead/selection, seek preemption, approximate map fallback, completed-anchor notifications, library registry for multiple books.
-- Tests: priority/preemption ordering, cancel/restart correctness, concurrent workers + TSan, multi-book resource sharing, no UI-thread blocking (service-level latency assertions).
-- Exit: navigation does not wait on background work; current book work wins over other-book work; idle capacity is used across books; no lost/corrupt state under restarts.
+Done: `JobScheduler` (priority, cancellation, dedupe, reserved capacity), `LibraryService`, `BookSession`, `TranscriberPool`, `SyncPipeline`, `PlaybackController` with `AudioOutput` abstraction; tests in `tests/App`; `reader_capi` C ABI with `tests/Capi` and Dart FFI bindings.
 
-### Phase 4 — Application interface
+Remaining:
+- Multi-book coordinator: active-book priority switching, P1 prefetch around the playhead, P0 jump/destination requests, P3 idle work on other books, mobile background policy (single-book requests are exposed through CAPI today).
+- Background import orchestration (audio prepare/scans, text import/index jobs).
+- Real platform `AudioOutput` implementations per OS (currently `NullAudioOutput`); playback speed control.
+- Tests: end-to-end priority/preemption with the pipeline, concurrent workers + TSan, multi-book resource sharing, service-level latency assertions.
 
-- Choose/confirm UI framework (Qt6 is commented in CMake; keep core layer UI-agnostic).
-- Implement reader view with text rendering, synchronized highlight/scroll, click-word-to-audio, play/pause/seek/jump, search panel with incremental results/snippets, book library/recent positions, and subtle background processing status.
-- Connect UI only through snapshots/events; avoid blocking calls and full-view rebuilds on each anchor; virtualize large books.
-- Exit: interactive flows above work without visible delays; large-book scrolling and search remain responsive; UX validates that sync refinement is unnoticeable.
+Exit: navigation does not wait on background work; current book work wins over other-book work; idle capacity is used across books; no lost/corrupt state under restarts.
+
+### Phase 4 — Flutter application interface [G0/G1 base implemented]
+
+Status: `reader_ui/` implements the G0 shell (shelf, add/edit/remove, reader view with virtualized blocks, text import) and G1 base (sync sentence highlight, play/pause/stop/seek bar, tap-to-seek mapping, position persistence, polling events/job status, FTS5 search panel with jump-to-hit). Widget tests and a real FFI test pass. Linux/Android/iOS device builds and real audio output are still pending toolchain/platform work.
+
+Vertical slice first (G0/G1), then grow without rewriting the core:
+
+- G0 shell: Flutter app (`reader_ui/`), library shelf backed by `LibraryService`, import flow, reader view with chapter/paragraph virtualization and theme/font controls; talks to C++ only through `reader_capi`.
+- G1 reading + playback: text rendering from `BookSession`, highlight current sentence from `SyncMap`, click text → seek audio and seek audio → follow text, play/pause/seek/rate, visible syncing indicator that refines silently; sync jobs requested on demand through `SyncPipeline`. Remaining: real audio output, playback rate, seek-audio → follow-text conformance glitches/refinement UX polish, font controls.
+- G2 navigation/search: debounced search panel with FTS5 snippets/paging, jump to hit in text and audio (P0 alignment at destination), chapters drawer, time left in chapter/book, keyboard/touch navigation.
+- G3 annotations/stats: bookmarks, highlights, notes, person/entity markers; reading sessions, books per year (text vs audio), hours per year, streak days, reading speed. Store per-book annotations/sessions and derive aggregates; time-left uses remaining tokens / measured reading speed or remaining audio / playback rate.
+- G4 mobile & polish: responsive phone/tablet/desktop layouts, touch gestures, background audio/playback notifications, settings (model path, language, CPU/background limits, mobile sync policy), packaging via Flutter (Android first, iOS next, desktop after).
+- G5 hardening: Flutter/engine profiling, large-book memory/virtualization tuning, sanitizer runs, crash recovery, migration tests, accessibility.
+
+Exit: interactive flows above work without visible delays; large-book scrolling and search remain responsive; UX validates that sync refinement is unnoticeable.
 
 ### Phase 5 — Optimization and hardening
 
@@ -277,10 +328,13 @@ Performance is a requirement, so every major milestone includes measurement befo
 
 ## 11. Risks and open decisions
 
-- **UI framework/platform:** Qt6 is only commented out in the build; confirm target OS/UI stack before Phase 4. Core must not depend on this decision.
+- **UI stack / licensing:** Flutter + C++ core chosen (BSD-3, free on all targets); Qt rejected for iOS commercial-licensing reasons. Flutter SDK 3.50.4 is installed at `/home/alex/development/flutter`; keep all UI dependencies permissive. Linux desktop builds still need GTK 3 development packages; Android needs the Android SDK; iOS needs a macOS/Xcode machine.
+- **FFmpeg LGPL on iOS:** static linking in the App Store requires source + relinkable object-file publication or platform decoders; resolve before iOS release.
+- **Mobile background processing:** Android/iOS limit long-running background CPU/Whisper work; define charging/idle policy and expect phones to rely on cached/desktop-preprocessed sync.
 - **Supported text formats/DRM:** confirm initial formats (TXT/EPUB/FB2) and whether any DRM/encrypted input is out of scope.
-- **FTS5 availability:** verify SQLite build from Conan includes FTS5; if not, enable it or implement/choose fallback index early in Phase 0/1.
+- **FTS5 availability:** verified — Conan `sqlite3` is configured with `enable_fts5=True` and indexed search tests pass.
 - **Alignment quality vs. text/audio mismatch:** real audiobooks may have intros, abridged text, or different editions; confidence/fallback/manual correction behavior must be defined.
+- **Playback output on mobile/desktop:** current `NullAudioOutput` only simulates timing; real `AudioOutput` adapters and mobile background playback policies are not yet implemented, and sync speed control is absent.
 - **Whisper cost/memory:** model choice, quantization, CPU/GPU support, and concurrency cap need measurement; must not assume unlimited parallel transcription.
 - **Anchor cadence definition:** fixed 60 s audio intervals with sentence/token snapping; confirm whether dense anchors for difficult passages and exact storage/UI semantics are acceptable.
 - **Multi-book policy:** how many books to preprocess while idle, and whether to expose a user setting for background processing/CPU/disk limits.

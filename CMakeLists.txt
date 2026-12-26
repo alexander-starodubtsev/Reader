@@ -8,6 +8,9 @@ project(Reader
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# Shared libraries (reader_capi) link the static core libraries.
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
 # ============================================
 # C++ Standard
 # ============================================

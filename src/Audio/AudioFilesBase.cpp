@@ -598,6 +598,7 @@ void AudioFilesBase::prepare() {
         // synchronous and foreign_keys do not return any rows
         *impl_->db << "PRAGMA synchronous=NORMAL;";
         *impl_->db << "PRAGMA foreign_keys=ON;";
+        *impl_->db << "PRAGMA busy_timeout=5000;";
 
         // One statement at a time
         for (const char* sql : kSchemaStmts) {

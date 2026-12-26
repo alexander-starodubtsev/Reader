@@ -33,4 +33,6 @@ target_link_libraries(TestMain PUBLIC
 add_subdirectory(Storage)
 add_subdirectory(Text)
 add_subdirectory(Sync)
+add_subdirectory(App)
+add_subdirectory(Capi)
 add_subdirectory(Audio)
