@@ -23,7 +23,7 @@ The synchronization layer must be invisible in normal use:
 
 ## 2. Current state and starting point
 
-Implemented core (`reader_audio`, FFmpeg + SQLite FTS5 + whisper.cpp + spdlog):
+Implemented core (`reader_core`, FFmpeg + SQLite FTS5 + whisper.cpp + spdlog):
 
 - `include/reader/Audio`, `src/Audio`: `AudioFilesBase` (scan/probe metadata in `.book_cache/meta.db`, positions/book_meta), `Decoder` (FFmpeg decode/seek/resample, one per worker), `AudioTranscriber` (Whisper + plain/detailed timestamped results).
 - `include/reader/Storage`, `src/Storage`: `BookStore` with schema version 3 and forward migrations; shared WAL connection, busy timeout.
@@ -75,7 +75,7 @@ reader_app (C++20, UI-agnostic)
   └─ (planned) MultiBookCoordinator, AnnotationService, StatsService, ImportService
           │
           ▼
-reader_core (existing reader_audio: Audio, Storage, Text, Sync)
+reader_core (Audio, Storage, Text, Sync)
   │
   ▼
 Per-book storage (`.book_cache/meta.db`, SQLite + FTS5)
@@ -85,7 +85,7 @@ Per-book storage (`.book_cache/meta.db`, SQLite + FTS5)
 
 Key boundary rules:
 
-- The core (`reader_audio`, storage, scheduling, search, sync) and `reader_app` must be UI-agnostic. UI only consumes snapshots/events and issues intents through `reader_capi`.
+- The core (`reader_core`, storage, scheduling, search, sync) and `reader_app` must be UI-agnostic. UI only consumes snapshots/events and issues intents through `reader_capi`.
 - UI thread never runs FFmpeg, Whisper, text parsing, full-text search over large result sets, or long SQLite transactions.
 - `Decoder` remains single-threaded and owned per worker; `AudioTranscriber` remains non-thread-safe and is owned by one worker/context at a time (via `TranscriberPool`). `AudioFilesBase` may remain the shared thread-safe metadata facade.
 - A shared `BookStore` owns schema/migrations and serializes writes; hot reads use in-memory snapshots or short SQLite reads. Do not spread raw SQL across UI and audio code.

@@ -2,7 +2,7 @@
 
 ## Build and test
 
-Use the `justfile` recipes (CMake presets); ignore the `Makefile` and README `cmake -S . -B build` commands — they skip Conan toolchains and use a layout the presets do not use.
+Use the `justfile` recipes (CMake presets); do not invoke `cmake -S . -B build` directly — the presets provide the Conan toolchains and layout.
 
 Fresh checkout setup:
 1. `git submodule update --init --recursive` (needed: `external/whisper.cpp`, `external/sqlite_modern_cpp`).
@@ -34,12 +34,12 @@ Presets require CMake >= 4.0 (per `CMakeLists.txt`), Ninja, Conan-provided deps,
 
 ## Project layout
 
-- C++20 CMake project (README's C++17 is stale). `src/main.cpp` builds the prototype `Reader` CLI.
-- `include/reader/` is the public API. `src/Audio/` builds static lib `reader_audio` (audio, storage schema, text/FTS5, sync/alignment) linked with FFmpeg, SQLite, whisper.cpp, spdlog.
-- `src/App/` builds static lib `reader_app` (UI-agnostic application services: `JobScheduler`, `LibraryService`, `BookSession`, `SyncPipeline`, `TranscriberPool`, `PlaybackController`) linking `reader_audio`.
+- C++20 CMake project. `src/main.cpp` builds the `Reader` CLI demo tool.
+- `include/reader/` is the public API. `src/Core/` builds static lib `reader_core` from `src/Audio`, `src/Storage`, `src/Text` and `src/Sync` (audio, storage schema, text/FTS5, sync/alignment), linked with FFmpeg, SQLite, whisper.cpp, spdlog.
+- `src/App/` builds static lib `reader_app` (UI-agnostic application services: `JobScheduler`, `LibraryService`, `BookSession`, `SyncPipeline`, `TranscriberPool`, `PlaybackController`) linking `reader_core`.
 - `src/Capi/` builds shared `reader_capi` (C ABI over `reader_app`), linked with `POSITION_INDEPENDENT_CODE ON` (set globally in root `CMakeLists.txt`).
 - `reader_ui/` is the Flutter application (Material 3 UI, `lib/native` FFI/backend, `lib/screens`, `lib/widgets`, `test/`).
-- Tests use GoogleTest (fetched by CMake) with `gtest_discover_tests`: `AudioTests`, `StorageTests`, `TextTests`, `SyncTests`, `AppTests` (in `tests/App`), and `CapiTests` (in `tests/Capi`). `TranscriberTests` compiles `AudioTranscriber.cpp` alone against `tests/Audio/Transcriber/mock_whisper.cpp` (no whisper link). Test audio is generated in temp dirs, so no fixtures/model needed for tests.
+- Tests use GoogleTest (fetched by CMake) with `gtest_discover_tests`: `AudioTests`, `StorageTests`, `TextTests`, `SyncTests`, `AppTests` (in `tests/App`), and `CapiTests` (in `tests/Capi`). `TranscriberTests` links `reader_core` while `tests/Audio/Transcriber/mock_whisper.cpp` satisfies the Whisper symbols. Test audio is generated in temp dirs, so no fixtures/model needed for tests.
 - App runtime expects a book directory `books/my-book` and model `external/whisper.cpp/models/ggml-tiny.bin` (hardcoded in `src/main.cpp`); `books/` and model weights are not committed.
 
 ## Docs and config

@@ -18,7 +18,7 @@ build/tests/src/Capi/libreader_capi.so
 build/debug/src/Capi/libreader_capi.so
 ```
 
-`reader_capi` is linked against the static `reader_app`/`reader_audio`
+`reader_capi` is linked against the static `reader_app`/`reader_core`
 libraries plus the Conan-provided shared libraries (FFmpeg, whisper.cpp,
 spdlog). Builds set a build-tree `RUNPATH` for those dependencies, so the test
 build can be loaded directly from the repository. For packaging, deploy
