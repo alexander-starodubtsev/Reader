@@ -92,7 +92,7 @@ struct LibraryService::Impl {
         }
     }
 
-    void migrate(sqlite::database& connection) {
+    static void migrate(sqlite::database& connection) {
         int version = 0;
         connection << "PRAGMA user_version;" >> version;
         if (version > kLibrarySchemaVersion) {
@@ -129,7 +129,7 @@ struct LibraryService::Impl {
         } catch (...) {
             try {
                 connection << "ROLLBACK;";
-            } catch (...) {
+            } catch (...) { // NOLINT(bugprone-empty-catch)
             }
             throw;
         }
@@ -155,7 +155,7 @@ void LibraryService::prepare() {
     auto logger = Logging::Get();
     std::lock_guard<std::recursive_mutex> lock(impl_->mutex);
     if (impl_->db) {
-        impl_->migrate(*impl_->db);
+        Impl::migrate(*impl_->db);
         return;
     }
 
@@ -180,7 +180,7 @@ void LibraryService::prepare() {
         *connection << "PRAGMA synchronous=NORMAL;";
         *connection << "PRAGMA foreign_keys=ON;";
         *connection << "PRAGMA busy_timeout=5000;";
-        impl_->migrate(*connection);
+        Impl::migrate(*connection);
         impl_->db = std::move(connection);
         logger->info("Library registry ready: path='{}'", impl_->dbPath);
     } catch (const std::exception& e) {

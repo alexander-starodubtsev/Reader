@@ -107,7 +107,7 @@ class FakeTranscriber final : public Transcriber {
     FakeTranscriber(std::shared_ptr<FakeTranscriptionState> state, double createdAt)
         : state_(std::move(state)), createdAt_(createdAt) {}
 
-    void setLanguage(const std::string&) override {}
+    void setLanguage(const std::string& /*language*/) override {}
 
     TranscriptResult transcribe(const std::vector<float>& samples,
                                 double chunkStartSeconds) override {
@@ -187,7 +187,7 @@ class SyncPipelineTest : public BookStoreTestFixture {
         return state;
     }
 
-    TranscriberPool::Factory factory(const std::shared_ptr<FakeTranscriptionState>& state) {
+    static TranscriberPool::Factory factory(const std::shared_ptr<FakeTranscriptionState>& state) {
         return [state] {
             std::lock_guard<std::mutex> lock(state->mutex);
             const double index = static_cast<double>(state->createdAt.size() + 1);

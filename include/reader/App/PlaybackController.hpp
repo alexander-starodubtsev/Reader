@@ -6,6 +6,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -70,7 +71,7 @@ class NullAudioOutput final : public AudioOutput {
     mutable std::chrono::steady_clock::time_point lastUpdate_ = std::chrono::steady_clock::now();
 };
 
-enum class PlaybackState {
+enum class PlaybackState : std::uint8_t {
     Stopped,
     Playing,
     Paused,

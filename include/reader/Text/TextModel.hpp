@@ -6,7 +6,7 @@
 #include <vector>
 
 /// Kinds of nodes stored in the canonical text hierarchy.
-enum class TextNodeKind {
+enum class TextNodeKind : std::uint8_t {
     Document = 0,
     Chapter = 1,
     Heading = 2,
@@ -86,7 +86,7 @@ struct TextImportResult {
 };
 
 /// Search result ordering.
-enum class SearchSort {
+enum class SearchSort : std::uint8_t {
     TextOrder,
     Relevance,
 };

@@ -75,7 +75,7 @@ class AudioTranscriber::Impl {
 
     /// Runs Whisper's language-detection head over @p samples and returns
     /// the detected ISO-639-1 code, or throws on failure.
-    std::string detectLanguage(const std::vector<float>& samples) {
+    std::string detectLanguage(const std::vector<float>& samples) const {
         auto logger = Logging::Get();
         const int threads = whisperThreads();
 

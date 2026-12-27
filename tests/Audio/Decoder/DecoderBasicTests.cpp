@@ -24,7 +24,7 @@ TEST_F(DecoderBasicTests, DecodeNextReturnsCorrectNumberOfSamples) {
 
     auto samples = decoder.decodeNext(1.0);
 
-    const size_t expected = 1 * 16000; // AudioTarget::whisper(): 16 kHz, mono
+    const size_t expected = 16000U; // AudioTarget::whisper(): 16 kHz, mono
 
     EXPECT_EQ(samples.size(), expected);
     EXPECT_NEAR(decoder.getPosition(), 1.0, 0.001);

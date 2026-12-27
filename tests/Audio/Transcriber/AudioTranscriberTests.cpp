@@ -151,7 +151,7 @@ TEST_F(AudioTranscriberTest, FirstCallAutoDetectsAndCachesLanguage) {
     mock_whisper::state().segments = {"Привет"};
 
     AudioTranscriber at("/m.bin");
-    EXPECT_EQ(at.transcribeSamples({0.1f, 0.2f}), "Привет");
+    EXPECT_EQ(at.transcribeSamples({0.1F, 0.2F}), "Привет");
 
     EXPECT_EQ(mock_whisper::state().pcm_to_mel_calls, 1);
     EXPECT_EQ(mock_whisper::state().lang_auto_detect_calls, 1);
@@ -166,9 +166,9 @@ TEST_F(AudioTranscriberTest, SubsequentCallsReuseCachedLanguage) {
     mock_whisper::state().segments = {"hi"};
 
     AudioTranscriber at("/m.bin");
-    at.transcribeSamples({0.1f});
-    at.transcribeSamples({0.2f});
-    at.transcribeSamples({0.3f});
+    at.transcribeSamples({0.1F});
+    at.transcribeSamples({0.2F});
+    at.transcribeSamples({0.3F});
 
     // Детекция должна произойти ровно один раз.
     EXPECT_EQ(mock_whisper::state().pcm_to_mel_calls, 1);
@@ -182,7 +182,7 @@ TEST_F(AudioTranscriberTest, ManualLanguageSkipsAutoDetection) {
 
     AudioTranscriber at("/m.bin");
     at.changeLanguage("de");
-    EXPECT_EQ(at.transcribeSamples({0.1f}), "hallo");
+    EXPECT_EQ(at.transcribeSamples({0.1F}), "hallo");
 
     EXPECT_EQ(mock_whisper::state().pcm_to_mel_calls, 0);
     EXPECT_EQ(mock_whisper::state().lang_auto_detect_calls, 0);
@@ -195,11 +195,11 @@ TEST_F(AudioTranscriberTest, ResetLanguageReTriggersAutoDetection) {
 
     AudioTranscriber at("/m.bin");
     at.changeLanguage("de");
-    at.transcribeSamples({0.1f});
+    at.transcribeSamples({0.1F});
     EXPECT_EQ(mock_whisper::state().lang_auto_detect_calls, 0);
 
     at.changeLanguage("");
-    at.transcribeSamples({0.2f});
+    at.transcribeSamples({0.2F});
 
     EXPECT_EQ(mock_whisper::state().lang_auto_detect_calls, 1);
     EXPECT_EQ(at.getLanguage(), "en");
@@ -214,7 +214,7 @@ TEST_F(AudioTranscriberTest, MelComputationFailureThrowsAndSkipsFull) {
     mock_whisper::state().pcm_to_mel_result = -1;
 
     AudioTranscriber at("/m.bin");
-    EXPECT_THROW(at.transcribeSamples({0.1f}), std::runtime_error);
+    EXPECT_THROW(at.transcribeSamples({0.1F}), std::runtime_error);
 
     EXPECT_EQ(mock_whisper::state().pcm_to_mel_calls, 1);
     EXPECT_EQ(mock_whisper::state().lang_auto_detect_calls, 0);
@@ -226,7 +226,7 @@ TEST_F(AudioTranscriberTest, LangAutoDetectFailureThrowsAndSkipsFull) {
     mock_whisper::state().lang_auto_detect_id = -1;
 
     AudioTranscriber at("/m.bin");
-    EXPECT_THROW(at.transcribeSamples({0.1f}), std::runtime_error);
+    EXPECT_THROW(at.transcribeSamples({0.1F}), std::runtime_error);
 
     EXPECT_EQ(mock_whisper::state().lang_auto_detect_calls, 1);
     EXPECT_EQ(mock_whisper::state().full_calls, 0);
@@ -239,7 +239,7 @@ TEST_F(AudioTranscriberTest, EmptyDetectedLanguageThrowsAndSkipsFull) {
     mock_whisper::state().lang_auto_detect_id = 999;
 
     AudioTranscriber at("/m.bin");
-    EXPECT_THROW(at.transcribeSamples({0.1f}), std::runtime_error);
+    EXPECT_THROW(at.transcribeSamples({0.1F}), std::runtime_error);
 
     EXPECT_EQ(mock_whisper::state().full_calls, 0);
     EXPECT_EQ(at.getLanguage(), "");
@@ -250,7 +250,7 @@ TEST_F(AudioTranscriberTest, LangStrNullptrLeadsToThrow) {
     mock_whisper::state().lang_str_returns_null = true;
 
     AudioTranscriber at("/m.bin");
-    EXPECT_THROW(at.transcribeSamples({0.1f}), std::runtime_error);
+    EXPECT_THROW(at.transcribeSamples({0.1F}), std::runtime_error);
     EXPECT_EQ(mock_whisper::state().full_calls, 0);
 }
 
@@ -259,7 +259,7 @@ TEST_F(AudioTranscriberTest, WhisperFullFailureThrows) {
     mock_whisper::state().full_result = -1;
 
     AudioTranscriber at("/m.bin");
-    EXPECT_THROW(at.transcribeSamples({0.1f}), std::runtime_error);
+    EXPECT_THROW(at.transcribeSamples({0.1F}), std::runtime_error);
 
     // Язык уже был определён и закеширован до вызова whisper_full.
     EXPECT_EQ(at.getLanguage(), "en");
@@ -275,7 +275,7 @@ TEST_F(AudioTranscriberTest, MultipleSegmentsAreConcatenated) {
     mock_whisper::state().segments = {"Hello ", "world", "!"};
 
     AudioTranscriber at("/m.bin");
-    EXPECT_EQ(at.transcribeSamples({0.1f}), "Hello world!");
+    EXPECT_EQ(at.transcribeSamples({0.1F}), "Hello world!");
 }
 
 TEST_F(AudioTranscriberTest, NoSegmentsYieldsEmptyString) {
@@ -283,7 +283,7 @@ TEST_F(AudioTranscriberTest, NoSegmentsYieldsEmptyString) {
     mock_whisper::state().segments = {};
 
     AudioTranscriber at("/m.bin");
-    EXPECT_EQ(at.transcribeSamples({0.1f}), "");
+    EXPECT_EQ(at.transcribeSamples({0.1F}), "");
     EXPECT_EQ(mock_whisper::state().full_calls, 1);
 }
 
@@ -292,7 +292,7 @@ TEST_F(AudioTranscriberTest, SingleEmptySegmentYieldsEmptyString) {
     mock_whisper::state().segments = {""};
 
     AudioTranscriber at("/m.bin");
-    EXPECT_EQ(at.transcribeSamples({0.1f}), "");
+    EXPECT_EQ(at.transcribeSamples({0.1F}), "");
 }
 
 // ===========================================================================
@@ -304,13 +304,13 @@ TEST_F(AudioTranscriberTest, WhisperFullParamsAreCorrect) {
     mock_whisper::state().segments = {"hi"};
 
     AudioTranscriber at("/m.bin");
-    at.transcribeSamples({0.1f});
+    at.transcribeSamples({0.1F});
 
     const auto& s = mock_whisper::state();
     EXPECT_EQ(s.last_full_strategy, WHISPER_SAMPLING_GREEDY);
     EXPECT_EQ(s.last_full_greedy_best_of, 1);
-    EXPECT_FLOAT_EQ(s.last_full_temperature, 0.0f);
-    EXPECT_FLOAT_EQ(s.last_full_temperature_inc, 0.0f);
+    EXPECT_FLOAT_EQ(s.last_full_temperature, 0.0F);
+    EXPECT_FLOAT_EQ(s.last_full_temperature_inc, 0.0F);
     EXPECT_FALSE(s.last_full_translate);
     EXPECT_TRUE(s.last_full_no_context);
     EXPECT_TRUE(s.last_full_no_timestamps);
@@ -328,7 +328,7 @@ TEST_F(AudioTranscriberTest, ThreadCountsAreConsistentAndBounded) {
     mock_whisper::state().segments = {"hi"};
 
     AudioTranscriber at("/m.bin");
-    at.transcribeSamples({0.1f, 0.2f, 0.3f, 0.4f});
+    at.transcribeSamples({0.1F, 0.2F, 0.3F, 0.4F});
 
     const auto& s = mock_whisper::state();
     EXPECT_GE(s.last_full_n_threads, 1);
@@ -345,7 +345,7 @@ TEST_F(AudioTranscriberTest, SampleCountPropagatedToWhisper) {
     mock_whisper::state().segments = {"hi"};
 
     AudioTranscriber at("/m.bin");
-    at.transcribeSamples({0.1f, 0.2f, 0.3f, 0.4f, 0.5f});
+    at.transcribeSamples({0.1F, 0.2F, 0.3F, 0.4F, 0.5F});
 
     EXPECT_EQ(mock_whisper::state().last_pcm_to_mel_n_samples, 5);
     EXPECT_EQ(mock_whisper::state().last_full_n_samples, 5);
@@ -357,10 +357,10 @@ TEST_F(AudioTranscriberTest, SampleCountPropagatedPerCall) {
 
     AudioTranscriber at("/m.bin");
 
-    at.transcribeSamples({0.1f, 0.2f});
+    at.transcribeSamples({0.1F, 0.2F});
     EXPECT_EQ(mock_whisper::state().last_full_n_samples, 2);
 
-    at.transcribeSamples({0.1f, 0.2f, 0.3f, 0.4f, 0.5f});
+    at.transcribeSamples({0.1F, 0.2F, 0.3F, 0.4F, 0.5F});
     EXPECT_EQ(mock_whisper::state().last_full_n_samples, 5);
 }
 
@@ -390,7 +390,7 @@ TEST_F(AudioTranscriberTest, DetailedTranscriptionReturnsAbsoluteTimestampsAndTo
                  {" world!", 160, 240, 0.8F}}};
 
     AudioTranscriber at("/m.bin");
-    const auto result = at.transcribeSamplesDetailed({0.1f, 0.2f}, 10.0);
+    const auto result = at.transcribeSamplesDetailed({0.1F, 0.2F}, 10.0);
 
     EXPECT_EQ(s.last_full_language, "en");
     EXPECT_FALSE(s.last_full_no_timestamps);
@@ -422,7 +422,7 @@ TEST_F(AudioTranscriberTest, DetailedTranscriptionWithNoSegmentsSetsNoSpeech) {
     s.segments = {};
 
     AudioTranscriber at("/m.bin");
-    const auto result = at.transcribeSamplesDetailed({0.1f}, 5.0);
+    const auto result = at.transcribeSamplesDetailed({0.1F}, 5.0);
     EXPECT_TRUE(result.segments.empty());
     EXPECT_TRUE(result.noSpeech);
     EXPECT_DOUBLE_EQ(result.chunkStartSeconds, 5.0);
@@ -436,5 +436,5 @@ TEST_F(AudioTranscriberTest, DetailedTranscriptionPropagatesWhisperFailure) {
     s.full_result = -1;
 
     AudioTranscriber at("/m.bin");
-    EXPECT_THROW(at.transcribeSamplesDetailed({0.1f}, 0.0), std::runtime_error);
+    EXPECT_THROW(at.transcribeSamplesDetailed({0.1F}, 0.0), std::runtime_error);
 }

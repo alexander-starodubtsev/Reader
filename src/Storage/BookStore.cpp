@@ -234,7 +234,7 @@ void migrateBookStoreSchema(sqlite::database& db) {
         logger->error("Book database schema migration failed: {}", e.what());
         try {
             db << "ROLLBACK;";
-        } catch (...) {
+        } catch (...) { // NOLINT(bugprone-empty-catch)
         }
         throw std::runtime_error(std::string("BookStore: schema migration failed: ") + e.what());
     }
@@ -356,6 +356,6 @@ void BookStore::rollback() noexcept {
     try {
         auto& connection = db();
         connection << "ROLLBACK;";
-    } catch (...) {
+    } catch (...) { // NOLINT(bugprone-empty-catch)
     }
 }

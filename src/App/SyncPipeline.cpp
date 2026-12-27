@@ -156,7 +156,8 @@ struct SyncPipeline::Impl : std::enable_shared_from_this<SyncPipeline::Impl> {
         return key;
     }
 
-    std::vector<float> decodeRange(Decoder& decoder, double startSeconds, double endSeconds) {
+    static std::vector<float> decodeRange(Decoder& decoder, double startSeconds,
+                                          double endSeconds) {
         std::vector<float> samples;
         const double span = endSeconds - startSeconds;
         if (span <= 0.0) {

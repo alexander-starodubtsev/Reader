@@ -52,7 +52,7 @@ TEST_F(BookSessionTest, ImportsSearchesAndPersistsTextAndPosition) {
 
         const auto doc = session.document();
         ASSERT_TRUE(doc.has_value());
-        EXPECT_EQ(doc->tokenCount, imported.tokenCount);
+        EXPECT_EQ(doc.value().tokenCount, imported.tokenCount);
 
         const auto hits = session.search("charlie");
         ASSERT_EQ(hits.hits.size(), 1U);
@@ -88,10 +88,10 @@ TEST_F(BookSessionTest, ImportsSearchesAndPersistsTextAndPosition) {
 
         const auto position = reopened.loadTextPosition();
         ASSERT_TRUE(position.has_value());
-        EXPECT_EQ(position->nodeId, saved.nodeId);
-        EXPECT_EQ(position->tokenIndex, saved.tokenIndex);
-        EXPECT_EQ(position->globalTokenIndex, saved.globalTokenIndex);
-        EXPECT_EQ(position->charOffset, saved.charOffset);
+        EXPECT_EQ(position.value().nodeId, saved.nodeId);
+        EXPECT_EQ(position.value().tokenIndex, saved.tokenIndex);
+        EXPECT_EQ(position.value().globalTokenIndex, saved.globalTokenIndex);
+        EXPECT_EQ(position.value().charOffset, saved.charOffset);
         EXPECT_DOUBLE_EQ(reopened.loadAudioPosition(), 42.5);
 
         // Audio position key is compatible with AudioFilesBase::loadPosition.
@@ -146,10 +146,10 @@ TEST_F(BookSessionTest, ExposesSyncMapForOpenBook) {
 
     const auto position = session.audioToText(12.0);
     ASSERT_TRUE(position.has_value());
-    EXPECT_EQ(position->globalTokenIndex, tokens[1].globalIndex);
-    const auto audio = session.textToAudio(*position);
+    EXPECT_EQ(position.value().globalTokenIndex, tokens[1].globalIndex);
+    const auto audio = session.textToAudio(position.value());
     ASSERT_TRUE(audio.has_value());
-    EXPECT_DOUBLE_EQ(*audio, 12.0);
+    EXPECT_DOUBLE_EQ(audio.value(), 12.0);
     EXPECT_EQ(session.syncMap().size(), 1U);
 }
 

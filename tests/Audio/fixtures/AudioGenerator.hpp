@@ -71,7 +71,7 @@ inline void generateWav(const std::filesystem::path& path, double duration, int 
         codec->sample_rate = sampleRate;
         codec->sample_fmt = AV_SAMPLE_FMT_S16;
         codec->time_base = AVRational{1, sampleRate};
-        codec->bit_rate = sampleRate * channels * 16;
+        codec->bit_rate = static_cast<int64_t>(sampleRate) * channels * 16;
 
         av_channel_layout_default(&codec->ch_layout, channels);
 

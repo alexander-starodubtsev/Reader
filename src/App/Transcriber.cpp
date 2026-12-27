@@ -77,7 +77,7 @@ void TranscriberPool::Lease::reset() noexcept {
         std::lock_guard<std::mutex> lock(pool_->mutex);
         pool_->idle.push_back(std::move(transcriber_));
         pool_->available.notify_one();
-    } catch (...) {
+    } catch (...) { // NOLINT(bugprone-empty-catch)
         // Destruction must not throw; dropping the context is safe.
     }
     transcriber_.reset();

@@ -49,7 +49,7 @@ namespace {
 
 Anchor readAnchorRow(int64_t id, double audioSeconds, int64_t nodeId, int tokenIndex,
                      int64_t globalTokenIndex, int64_t charOffset, double confidence,
-                     std::string status, int algorithmVersion, std::string modelVersion,
+                     const std::string& status, int algorithmVersion, std::string modelVersion,
                      int64_t createdAt, int64_t updatedAt) {
     Anchor anchor;
     anchor.id = id;
@@ -74,10 +74,11 @@ std::vector<Anchor> loadAnchors(sqlite::database& db, const std::string& whereCl
            "FROM anchors " +
            whereClause + " ORDER BY audio_seconds, id;") >>
         [&](int64_t id, double audioSeconds, int64_t nodeId, int tokenIndex,
-            int64_t globalTokenIndex, int64_t charOffset, double confidence, std::string status,
-            int algorithmVersion, std::string modelVersion, int64_t createdAt, int64_t updatedAt) {
+            int64_t globalTokenIndex, int64_t charOffset, double confidence,
+            const std::string& status, int algorithmVersion, std::string modelVersion,
+            int64_t createdAt, int64_t updatedAt) {
             out.push_back(readAnchorRow(id, audioSeconds, nodeId, tokenIndex, globalTokenIndex,
-                                        charOffset, confidence, std::move(status), algorithmVersion,
+                                        charOffset, confidence, status, algorithmVersion,
                                         std::move(modelVersion), createdAt, updatedAt));
         };
     return out;
@@ -183,10 +184,10 @@ std::vector<Anchor> AnchorStore::anchorsWithStatus(AnchorStatus status) const {
           "FROM anchors WHERE status = ? ORDER BY audio_seconds, id;"
        << statusText >>
         [&](int64_t id, double audioSeconds, int64_t nodeId, int tokenIndex,
-            int64_t globalTokenIndex, int64_t charOffset, double confidence, std::string st,
+            int64_t globalTokenIndex, int64_t charOffset, double confidence, const std::string& st,
             int algorithmVersion, std::string modelVersion, int64_t createdAt, int64_t updatedAt) {
             out.push_back(readAnchorRow(id, audioSeconds, nodeId, tokenIndex, globalTokenIndex,
-                                        charOffset, confidence, std::move(st), algorithmVersion,
+                                        charOffset, confidence, st, algorithmVersion,
                                         std::move(modelVersion), createdAt, updatedAt));
         };
     return out;
@@ -204,11 +205,11 @@ std::optional<Anchor> AnchorStore::nearestAnchor(double audioSeconds, bool inclu
         "ORDER BY ABS(audio_seconds - ?) LIMIT 1;";
     db << sql << audioSeconds >>
         [&](int64_t id, double a, int64_t nodeId, int tokenIndex, int64_t globalTokenIndex,
-            int64_t charOffset, double confidence, std::string status, int algorithmVersion,
+            int64_t charOffset, double confidence, const std::string& status, int algorithmVersion,
             std::string modelVersion, int64_t createdAt, int64_t updatedAt) {
             result = readAnchorRow(id, a, nodeId, tokenIndex, globalTokenIndex, charOffset,
-                                   confidence, std::move(status), algorithmVersion,
-                                   std::move(modelVersion), createdAt, updatedAt);
+                                   confidence, status, algorithmVersion, std::move(modelVersion),
+                                   createdAt, updatedAt);
         };
     return result;
 }
@@ -384,7 +385,7 @@ std::vector<CoverageRange> CoverageStore::ranges() const {
     std::vector<CoverageRange> out;
     db << "SELECT id, range_start, range_end, status, algorithm_version, model_version, "
           "retry_count, error, updated_at FROM coverage ORDER BY range_start, range_end;" >>
-        [&](int64_t id, double startSeconds, double endSeconds, std::string status,
+        [&](int64_t id, double startSeconds, double endSeconds, const std::string& status,
             int algorithmVersion, std::string modelVersion, int retryCount, std::string error,
             int64_t updatedAt) {
             CoverageRange range;
@@ -421,14 +422,11 @@ std::vector<std::pair<double, double>> CoverageStore::missingRanges(double durat
     }
     const auto allRanges = ranges();
     auto covers = [&](double start, double end) {
-        for (const auto& range : allRanges) {
-            if (range.status == CoverageStatus::Processed &&
-                range.algorithmVersion == algorithmVersion && range.startSeconds <= start + 1e-9 &&
-                range.endSeconds >= end - 1e-9) {
-                return true;
-            }
-        }
-        return false;
+        return std::ranges::any_of(allRanges, [&](const auto& range) {
+            return range.status == CoverageStatus::Processed &&
+                   range.algorithmVersion == algorithmVersion &&
+                   range.startSeconds <= start + 1e-9 && range.endSeconds >= end - 1e-9;
+        });
     };
     for (double start = 0.0; start < durationSeconds - 1e-9; start += chunkSeconds) {
         const double end = std::min(durationSeconds, start + chunkSeconds);

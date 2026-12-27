@@ -120,8 +120,7 @@ TEST(AlignerTest, AlignsExactSequenceAtExpectedPosition) {
     const auto transcriptTokens = makeTranscriptTokens(transcriptWords);
 
     Anchor previous = makeAnchor(0.0, 100);
-    Aligner aligner;
-    const auto result = aligner.align(refs, transcriptTokens, &previous, 0.0, 5.0, 110);
+    const auto result = Aligner::align(refs, transcriptTokens, &previous, 0.0, 5.0, 110);
 
     EXPECT_TRUE(result.hasAlignment);
     EXPECT_TRUE(result.accepted);
@@ -159,9 +158,8 @@ TEST(AlignerTest, AlignsWithSubstitutionsInsertionsAndDeletions) {
         }
     }
 
-    Aligner aligner;
     const auto result =
-        aligner.align(refs, makeTranscriptTokens(noisyTranscript), nullptr, 0.0, 9.0, 80);
+        Aligner::align(refs, makeTranscriptTokens(noisyTranscript), nullptr, 0.0, 9.0, 80);
 
     EXPECT_TRUE(result.hasAlignment);
     EXPECT_TRUE(result.accepted);
@@ -176,8 +174,7 @@ TEST(AlignerTest, RejectsUnrelatedTranscript) {
     const auto refs = makeRefs(makeWordList(50));
     const auto transcriptTokens = makeTranscriptTokens(makeWordList(20, "zzz"));
 
-    Aligner aligner;
-    const auto result = aligner.align(refs, transcriptTokens, nullptr, 0.0, 5.0, 25);
+    const auto result = Aligner::align(refs, transcriptTokens, nullptr, 0.0, 5.0, 25);
 
     EXPECT_FALSE(result.hasAlignment);
     EXPECT_FALSE(result.accepted);
@@ -191,9 +188,8 @@ TEST(AlignerTest, LowConfidenceMatchIsNotAccepted) {
     auto transcriptWords = makeWordList(20, "zzz");
     transcriptWords[10] = words[25];
 
-    Aligner aligner;
     const auto result =
-        aligner.align(refs, makeTranscriptTokens(transcriptWords), nullptr, 0.0, 5.0, 25);
+        Aligner::align(refs, makeTranscriptTokens(transcriptWords), nullptr, 0.0, 5.0, 25);
 
     EXPECT_TRUE(result.hasAlignment);
     EXPECT_FALSE(result.accepted);
@@ -214,8 +210,7 @@ TEST(AlignerTest, DuplicateTextLowersConfidenceToTentative) {
     const auto refs = makeRefs(windowWords);
     const auto transcriptTokens = makeTranscriptTokens(phrase);
 
-    Aligner aligner;
-    const auto result = aligner.align(refs, transcriptTokens, nullptr, 0.0, 5.0, 30);
+    const auto result = Aligner::align(refs, transcriptTokens, nullptr, 0.0, 5.0, 30);
 
     EXPECT_TRUE(result.hasAlignment);
     EXPECT_TRUE(result.accepted);
@@ -226,14 +221,13 @@ TEST(AlignerTest, DuplicateTextLowersConfidenceToTentative) {
 }
 
 TEST(AlignerTest, EmptyInputsFailCleanly) {
-    Aligner aligner;
     const auto emptyResult =
-        aligner.align({}, makeTranscriptTokens({"word"}), nullptr, 0.0, 0.0, 0);
+        Aligner::align({}, makeTranscriptTokens({"word"}), nullptr, 0.0, 0.0, 0);
     EXPECT_FALSE(emptyResult.hasAlignment);
     EXPECT_EQ(emptyResult.reason, "empty_text_window");
 
     const auto refs = makeRefs(makeWordList(10));
-    const auto emptyTranscript = aligner.align(refs, {}, nullptr, 0.0, 0.0, 0);
+    const auto emptyTranscript = Aligner::align(refs, {}, nullptr, 0.0, 0.0, 0);
     EXPECT_FALSE(emptyTranscript.hasAlignment);
     EXPECT_EQ(emptyTranscript.reason, "empty_transcript");
 }
@@ -277,18 +271,18 @@ TEST(SyncMapTest, AudioToTextInterpolatesAndClamps) {
 
     const auto before = map.audioToText(0.0);
     ASSERT_TRUE(before.has_value());
-    EXPECT_EQ(before->globalTokenIndex, 100);
-    EXPECT_EQ(before->charOffset, 1000U);
+    EXPECT_EQ(before.value().globalTokenIndex, 100);
+    EXPECT_EQ(before.value().charOffset, 1000U);
 
     const auto middle = map.audioToText(15.0);
     ASSERT_TRUE(middle.has_value());
-    EXPECT_EQ(middle->globalTokenIndex, 150);
-    EXPECT_EQ(middle->charOffset, 1500U);
+    EXPECT_EQ(middle.value().globalTokenIndex, 150);
+    EXPECT_EQ(middle.value().charOffset, 1500U);
 
     const auto after = map.audioToText(999.0);
     ASSERT_TRUE(after.has_value());
-    EXPECT_EQ(after->globalTokenIndex, 200);
-    EXPECT_EQ(after->charOffset, 2000U);
+    EXPECT_EQ(after.value().globalTokenIndex, 200);
+    EXPECT_EQ(after.value().charOffset, 2000U);
 }
 
 TEST(SyncMapTest, TextToAudioInterpolatesAndRejectsOutsideRange) {
@@ -297,15 +291,15 @@ TEST(SyncMapTest, TextToAudioInterpolatesAndRejectsOutsideRange) {
 
     const auto middle = map.textToAudio(TextPosition{-1, -1, 150, 1500});
     ASSERT_TRUE(middle.has_value());
-    EXPECT_DOUBLE_EQ(*middle, 15.0);
+    EXPECT_DOUBLE_EQ(middle.value(), 15.0);
 
     const auto exactStart = map.textToAudio(TextPosition{-1, -1, 100, 1000});
     ASSERT_TRUE(exactStart.has_value());
-    EXPECT_DOUBLE_EQ(*exactStart, 10.0);
+    EXPECT_DOUBLE_EQ(exactStart.value(), 10.0);
 
     const auto exactEnd = map.textToAudio(TextPosition{-1, -1, 200, 2000});
     ASSERT_TRUE(exactEnd.has_value());
-    EXPECT_DOUBLE_EQ(*exactEnd, 20.0);
+    EXPECT_DOUBLE_EQ(exactEnd.value(), 20.0);
 
     EXPECT_FALSE(map.textToAudio(TextPosition{-1, -1, 50, 500}).has_value());
     EXPECT_FALSE(map.textToAudio(TextPosition{-1, -1, 250, 2500}).has_value());
@@ -313,7 +307,7 @@ TEST(SyncMapTest, TextToAudioInterpolatesAndRejectsOutsideRange) {
 
     const auto byGlobal = map.textToAudio(150);
     ASSERT_TRUE(byGlobal.has_value());
-    EXPECT_DOUBLE_EQ(*byGlobal, 15.0);
+    EXPECT_DOUBLE_EQ(byGlobal.value(), 15.0);
 }
 
 TEST(SyncMapTest, CharOffsetInterpolationWithinSameGlobalToken) {
@@ -324,12 +318,12 @@ TEST(SyncMapTest, CharOffsetInterpolationWithinSameGlobalToken) {
 
     const auto position = map.audioToText(15.0);
     ASSERT_TRUE(position.has_value());
-    EXPECT_EQ(position->globalTokenIndex, 100);
-    EXPECT_EQ(position->charOffset, 50U);
+    EXPECT_EQ(position.value().globalTokenIndex, 100);
+    EXPECT_EQ(position.value().charOffset, 50U);
 
     const auto time = map.textToAudio(TextPosition{-1, -1, 100, 50});
     ASSERT_TRUE(time.has_value());
-    EXPECT_DOUBLE_EQ(*time, 15.0);
+    EXPECT_DOUBLE_EQ(time.value(), 15.0);
 }
 
 TEST(SyncMapTest, SingleAnchorAndAudioInterval) {
@@ -337,21 +331,21 @@ TEST(SyncMapTest, SingleAnchorAndAudioInterval) {
     ASSERT_EQ(single.size(), 1U);
     const auto pos = single.audioToText(0.0);
     ASSERT_TRUE(pos.has_value());
-    EXPECT_EQ(pos->globalTokenIndex, 40);
-    EXPECT_EQ(single.audioToText(100.0)->globalTokenIndex, 40);
-    EXPECT_DOUBLE_EQ(*single.textToAudio(TextPosition{-1, -1, 40, 0}), 30.0);
+    EXPECT_EQ(pos.value().globalTokenIndex, 40);
+    EXPECT_EQ(single.audioToText(100.0).value().globalTokenIndex, 40);
+    EXPECT_DOUBLE_EQ(single.textToAudio(TextPosition{-1, -1, 40, 0}).value(), 30.0);
     EXPECT_FALSE(single.audioInterval(30.0).has_value());
 
     SyncMap map(
         std::vector<Anchor>{makeAnchor(10.0, 100), makeAnchor(20.0, 200), makeAnchor(30.0, 300)});
     const auto interval = map.audioInterval(15.0);
     ASSERT_TRUE(interval.has_value());
-    EXPECT_DOUBLE_EQ(interval->first.audioSeconds, 10.0);
-    EXPECT_DOUBLE_EQ(interval->second.audioSeconds, 20.0);
+    EXPECT_DOUBLE_EQ(interval.value().first.audioSeconds, 10.0);
+    EXPECT_DOUBLE_EQ(interval.value().second.audioSeconds, 20.0);
     EXPECT_FALSE(map.audioInterval(5.0).has_value());
     EXPECT_FALSE(map.audioInterval(35.0).has_value());
     const auto lastInterval = map.audioInterval(30.0);
     ASSERT_TRUE(lastInterval.has_value());
-    EXPECT_DOUBLE_EQ(lastInterval->first.audioSeconds, 20.0);
-    EXPECT_DOUBLE_EQ(lastInterval->second.audioSeconds, 30.0);
+    EXPECT_DOUBLE_EQ(lastInterval.value().first.audioSeconds, 20.0);
+    EXPECT_DOUBLE_EQ(lastInterval.value().second.audioSeconds, 30.0);
 }

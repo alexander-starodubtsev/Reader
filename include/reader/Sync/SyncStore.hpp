@@ -87,7 +87,7 @@ class TranscriptStore {
 };
 
 /// Processing state of an audio range.
-enum class CoverageStatus {
+enum class CoverageStatus : std::uint8_t {
     Processed,
     Failed,
     Unresolved,

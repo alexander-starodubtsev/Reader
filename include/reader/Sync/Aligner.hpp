@@ -99,9 +99,9 @@ class Aligner {
      * @param expectedGlobalToken Predicted text token for target time (-1 unknown).
      * @param config Alignment settings.
      */
-    AlignmentResult align(const std::vector<TextTokenRef>& textTokens,
-                          const std::vector<TranscriptToken>& transcriptTokens,
-                          const Anchor* previousAnchor, double chunkStartSeconds,
-                          double targetAudioSeconds, int64_t expectedGlobalToken,
-                          const AlignmentConfig& config = {}) const;
+    static AlignmentResult align(const std::vector<TextTokenRef>& textTokens,
+                                 const std::vector<TranscriptToken>& transcriptTokens,
+                                 const Anchor* previousAnchor, double chunkStartSeconds,
+                                 double targetAudioSeconds, int64_t expectedGlobalToken,
+                                 const AlignmentConfig& config = {});
 };

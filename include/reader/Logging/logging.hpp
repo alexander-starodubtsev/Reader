@@ -26,7 +26,7 @@ struct Config {
     /// Log file name inside @ref directory. Empty disables file output.
     std::string fileName = "app.log";
     /// Maximum size of one log file before rotation.
-    std::size_t maxFileSize = 5 * 1024 * 1024;
+    std::size_t maxFileSize = static_cast<std::size_t>(5) * 1024U * 1024U;
     /// Number of rotated log files kept on disk.
     std::size_t maxFiles = 5;
     /// Minimum severity written to the logger.

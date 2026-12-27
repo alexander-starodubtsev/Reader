@@ -69,9 +69,9 @@ struct JobScheduler::Impl {
 
     ~Impl() = default;
 
-    int effectivePriority(JobPriority priority) const { return static_cast<int>(priority); }
+    static int effectivePriority(JobPriority priority) { return static_cast<int>(priority); }
 
-    bool isForeground(JobPriority priority) const {
+    static bool isForeground(JobPriority priority) {
         return static_cast<int>(priority) <= static_cast<int>(JobPriority::P2CurrentRest);
     }
 

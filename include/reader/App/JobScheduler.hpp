@@ -8,7 +8,7 @@
 #include <string>
 
 /// Scheduling priority, lower value means more important.
-enum class JobPriority : int {
+enum class JobPriority : std::uint8_t {
     /// User-visible immediate work (current playhead, requested destination).
     P0UserImmediate = 0,
     /// Current book near the playhead (prefetch / nearby validation).

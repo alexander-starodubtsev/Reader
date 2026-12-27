@@ -146,7 +146,7 @@ struct PlaybackController::Impl {
         }
         try {
             output.close();
-        } catch (...) {
+        } catch (...) { // NOLINT(bugprone-empty-catch)
         }
     }
 
@@ -173,9 +173,9 @@ struct PlaybackController::Impl {
         } catch (const std::exception& e) {
             try {
                 Logging::Get()->warn("Playback listener threw: {}", e.what());
-            } catch (...) {
+            } catch (...) { // NOLINT(bugprone-empty-catch)
             }
-        } catch (...) {
+        } catch (...) { // NOLINT(bugprone-empty-catch)
         }
     }
 

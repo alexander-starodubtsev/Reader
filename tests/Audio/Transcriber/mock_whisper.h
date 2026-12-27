@@ -53,8 +53,8 @@ struct State {
     // ---------- whisper_full_params ----------
     whisper_sampling_strategy last_full_strategy = WHISPER_SAMPLING_GREEDY;
     int last_full_greedy_best_of = 0;
-    float last_full_temperature = -1.0f;
-    float last_full_temperature_inc = -1.0f;
+    float last_full_temperature = -1.0F;
+    float last_full_temperature_inc = -1.0F;
     bool last_full_translate = true;
     bool last_full_no_context = false;
     bool last_full_no_timestamps = false;

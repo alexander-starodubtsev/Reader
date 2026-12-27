@@ -180,7 +180,7 @@ TEST_F(DecoderFolderContentsTests, CorruptedSecondFileDoesNotCorruptFirst) {
             << "decode() returned " << samples.size()
             << " samples and finished() is false — this is the silent-hang "
                "path the test is guarding against";
-    } catch (const std::runtime_error&) {
+    } catch (const std::runtime_error&) { // NOLINT(bugprone-empty-catch)
         // Acceptable: the corrupted file was reported.
     }
 }

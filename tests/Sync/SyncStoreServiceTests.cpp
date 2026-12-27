@@ -168,8 +168,8 @@ TEST_F(SyncStoreServiceTest, AnchorStoreValidatesAndPersistsMonotonicAnchors) {
 
     const auto first = anchors.addAnchor(makeAnchor(5.0, 10));
     ASSERT_TRUE(first.has_value());
-    EXPECT_GT(first->id, 0);
-    EXPECT_GT(first->createdAt, 0);
+    EXPECT_GT(first.value().id, 0);
+    EXPECT_GT(first.value().createdAt, 0);
 
     const auto second = anchors.addAnchor(makeAnchor(15.0, 20, AnchorStatus::Tentative, 0.6));
     ASSERT_TRUE(second.has_value());
@@ -187,13 +187,13 @@ TEST_F(SyncStoreServiceTest, AnchorStoreValidatesAndPersistsMonotonicAnchors) {
     EXPECT_FALSE(anchors.addAnchor(makeAnchor(5.0, 11, AnchorStatus::Confirmed, 0.5)).has_value());
     const auto replacement = anchors.addAnchor(makeAnchor(5.0, 12, AnchorStatus::Confirmed, 0.95));
     ASSERT_TRUE(replacement.has_value());
-    EXPECT_EQ(replacement->id, first->id);
-    EXPECT_EQ(replacement->globalTokenIndex, 12);
+    EXPECT_EQ(replacement.value().id, first.value().id);
+    EXPECT_EQ(replacement.value().globalTokenIndex, 12);
     EXPECT_EQ(anchors.count(), 2);
 
     const auto nearest = anchors.nearestAnchor(14.0);
     ASSERT_TRUE(nearest.has_value());
-    EXPECT_EQ(nearest->globalTokenIndex, 20);
+    EXPECT_EQ(nearest.value().globalTokenIndex, 20);
 
     anchors.clear();
     EXPECT_EQ(anchors.count(), 0);
@@ -207,14 +207,14 @@ TEST_F(SyncStoreServiceTest, AnchorStoreHidesRejectedAnchorsWhenRequested) {
     ASSERT_TRUE(tentative.has_value());
 
     auto& db = store->db();
-    db << "UPDATE anchors SET status = 'rejected' WHERE id = ?;" << confirmed->id;
+    db << "UPDATE anchors SET status = 'rejected' WHERE id = ?;" << confirmed.value().id;
 
     EXPECT_EQ(anchors.anchors(false).size(), 1U);
     EXPECT_EQ(anchors.anchors(true).size(), 2U);
     EXPECT_EQ(anchors.count(), 1);
     const auto nearest = anchors.nearestAnchor(10.0);
     ASSERT_TRUE(nearest.has_value());
-    EXPECT_EQ(nearest->globalTokenIndex, 20);
+    EXPECT_EQ(nearest.value().globalTokenIndex, 20);
     EXPECT_EQ(anchors.anchorsWithStatus(AnchorStatus::Rejected).size(), 1U);
 }
 
@@ -236,18 +236,18 @@ TEST_F(SyncStoreServiceTest, TranscriptStoreRoundTripsAndShiftsChunkTimes) {
 
     const auto loaded = transcripts.get(key);
     ASSERT_TRUE(loaded.has_value());
-    EXPECT_EQ(loaded->language, "en");
-    EXPECT_EQ(loaded->model, "tiny");
-    EXPECT_DOUBLE_EQ(loaded->chunkStartSeconds, 10.0);
-    EXPECT_DOUBLE_EQ(loaded->chunkEndSeconds, 12.0);
-    ASSERT_EQ(loaded->segments.size(), 1U);
-    EXPECT_DOUBLE_EQ(loaded->segments[0].startSeconds, 10.1);
-    EXPECT_DOUBLE_EQ(loaded->segments[0].endSeconds, 11.5);
-    EXPECT_EQ(loaded->segments[0].text, "Hello world");
-    ASSERT_EQ(loaded->segments[0].words.size(), 2U);
-    EXPECT_EQ(loaded->segments[0].words[0].text, "Hello");
-    EXPECT_DOUBLE_EQ(loaded->segments[0].words[0].startSeconds, 10.2);
-    EXPECT_DOUBLE_EQ(loaded->segments[0].words[0].confidence, 0.9);
+    EXPECT_EQ(loaded.value().language, "en");
+    EXPECT_EQ(loaded.value().model, "tiny");
+    EXPECT_DOUBLE_EQ(loaded.value().chunkStartSeconds, 10.0);
+    EXPECT_DOUBLE_EQ(loaded.value().chunkEndSeconds, 12.0);
+    ASSERT_EQ(loaded.value().segments.size(), 1U);
+    EXPECT_DOUBLE_EQ(loaded.value().segments[0].startSeconds, 10.1);
+    EXPECT_DOUBLE_EQ(loaded.value().segments[0].endSeconds, 11.5);
+    EXPECT_EQ(loaded.value().segments[0].text, "Hello world");
+    ASSERT_EQ(loaded.value().segments[0].words.size(), 2U);
+    EXPECT_EQ(loaded.value().segments[0].words[0].text, "Hello");
+    EXPECT_DOUBLE_EQ(loaded.value().segments[0].words[0].startSeconds, 10.2);
+    EXPECT_DOUBLE_EQ(loaded.value().segments[0].words[0].confidence, 0.9);
 
     // Cache key ignores chunk position: the same audio reused at another key
     // position is returned relative to that new chunk start.
@@ -257,10 +257,10 @@ TEST_F(SyncStoreServiceTest, TranscriptStoreRoundTripsAndShiftsChunkTimes) {
     EXPECT_EQ(TranscriptStore::cacheKey(key), TranscriptStore::cacheKey(shiftedKey));
     const auto shifted = transcripts.get(shiftedKey);
     ASSERT_TRUE(shifted.has_value());
-    EXPECT_DOUBLE_EQ(shifted->chunkStartSeconds, 100.0);
-    EXPECT_DOUBLE_EQ(shifted->chunkEndSeconds, 102.0);
-    EXPECT_DOUBLE_EQ(shifted->segments[0].startSeconds, 100.1);
-    EXPECT_DOUBLE_EQ(shifted->segments[0].words[0].startSeconds, 100.2);
+    EXPECT_DOUBLE_EQ(shifted.value().chunkStartSeconds, 100.0);
+    EXPECT_DOUBLE_EQ(shifted.value().chunkEndSeconds, 102.0);
+    EXPECT_DOUBLE_EQ(shifted.value().segments[0].startSeconds, 100.1);
+    EXPECT_DOUBLE_EQ(shifted.value().segments[0].words[0].startSeconds, 100.2);
 
     // Key dimensions isolate cached entries.
     EXPECT_FALSE(transcripts.contains(makeKey("hash", "base")));
@@ -275,8 +275,8 @@ TEST_F(SyncStoreServiceTest, TranscriptStoreRoundTripsAndShiftsChunkTimes) {
     transcripts.put(key, replacement);
     const auto afterReplace = transcripts.get(key);
     ASSERT_TRUE(afterReplace.has_value());
-    EXPECT_TRUE(afterReplace->noSpeech);
-    EXPECT_TRUE(afterReplace->segments.empty());
+    EXPECT_TRUE(afterReplace.value().noSpeech);
+    EXPECT_TRUE(afterReplace.value().segments.empty());
 
     transcripts.remove(key);
     EXPECT_FALSE(transcripts.contains(key));
@@ -401,13 +401,13 @@ TEST_F(SyncStoreServiceTest, AlignTranscriptPersistsAnchorAndBuildsWorkingSyncMa
     EXPECT_EQ(map.size(), 1U);
     const auto position = service.audioToText(anchors[0].audioSeconds);
     ASSERT_TRUE(position.has_value());
-    EXPECT_EQ(position->globalTokenIndex, anchors[0].globalTokenIndex);
+    EXPECT_EQ(position.value().globalTokenIndex, anchors[0].globalTokenIndex);
     const auto audio = service.textToAudio(anchors[0].textPosition());
     ASSERT_TRUE(audio.has_value());
-    EXPECT_DOUBLE_EQ(*audio, anchors[0].audioSeconds);
+    EXPECT_DOUBLE_EQ(audio.value(), anchors[0].audioSeconds);
     const auto previous = service.previousAnchor(anchors[0].audioSeconds + 1.0);
     ASSERT_TRUE(previous.has_value());
-    EXPECT_EQ(previous->id, anchors[0].id);
+    EXPECT_EQ(previous.value().id, anchors[0].id);
 
     // Second chunk later in the text creates a second monotonic anchor.
     const double secondStart = firstTranscript.chunkEndSeconds;
@@ -424,7 +424,7 @@ TEST_F(SyncStoreServiceTest, AlignTranscriptPersistsAnchorAndBuildsWorkingSyncMa
     const auto middle = mapWithTwo.audioToText(
         0.5 * (mapWithTwo.anchors()[0].audioSeconds + mapWithTwo.anchors()[1].audioSeconds));
     ASSERT_TRUE(middle.has_value());
-    EXPECT_LE(middle->globalTokenIndex, mapWithTwo.anchors()[1].globalTokenIndex);
+    EXPECT_LE(middle.value().globalTokenIndex, mapWithTwo.anchors()[1].globalTokenIndex);
 }
 
 TEST_F(SyncStoreServiceTest, AlignLowConfidenceMarksUnresolvedCoverage) {
@@ -445,7 +445,13 @@ TEST_F(SyncStoreServiceTest, AlignLowConfidenceMarksUnresolvedCoverage) {
         TranscriptWord word;
         word.startSeconds = 0.5 * i;
         word.endSeconds = word.startSeconds + 0.4;
-        word.text = i == 0 ? "zzzz" : (i == 1 ? "qqqq" : "xxxx");
+        if (i == 0) {
+            word.text = "zzzz";
+        } else if (i == 1) {
+            word.text = "qqqq";
+        } else {
+            word.text = "xxxx";
+        }
         word.confidence = 0.5;
         segment.words.push_back(std::move(word));
     }

@@ -39,10 +39,10 @@ typedef struct ReaderEngine ReaderEngine;
 typedef struct ReaderBook ReaderBook;
 
 /// ABI version of this header, exposed for runtime compatibility checks.
-#define READER_CAPI_ABI_VERSION 1u
+#define READER_CAPI_ABI_VERSION 1U
 
 /// Node kind filters for reader_book_nodes_json().
-enum ReaderNodeKindFilter {
+enum ReaderNodeKindFilter : int8_t {
     /// All nodes (document/chapter/heading/paragraph/sentence).
     READER_NODES_ALL = -1,
     /// Only heading (2) and paragraph (3) blocks, in display order.

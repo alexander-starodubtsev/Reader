@@ -29,8 +29,10 @@ std::vector<TranscriptToken> flattenTranscriptTokens(const TranscriptResult& tra
                 const double wordEnd = std::max(wordStart, word.endSeconds);
                 const double span = wordEnd - wordStart;
                 for (size_t i = 0; i < tokens.size(); ++i) {
-                    const double fracStart = static_cast<double>(i) / tokens.size();
-                    const double fracEnd = static_cast<double>(i + 1) / tokens.size();
+                    const double fracStart =
+                        static_cast<double>(i) / static_cast<double>(tokens.size());
+                    const double fracEnd =
+                        static_cast<double>(i + 1) / static_cast<double>(tokens.size());
                     TranscriptToken token;
                     token.text = std::move(tokens[i]);
                     token.startSeconds = wordStart + fracStart * span;
@@ -48,8 +50,11 @@ std::vector<TranscriptToken> flattenTranscriptTokens(const TranscriptResult& tra
             for (size_t i = 0; i < tokens.size(); ++i) {
                 TranscriptToken token;
                 token.text = std::move(tokens[i]);
-                token.startSeconds = segStart + (static_cast<double>(i) / tokens.size()) * span;
-                token.endSeconds = segStart + (static_cast<double>(i + 1) / tokens.size()) * span;
+                token.startSeconds =
+                    segStart + (static_cast<double>(i) / static_cast<double>(tokens.size())) * span;
+                token.endSeconds =
+                    segStart +
+                    (static_cast<double>(i + 1) / static_cast<double>(tokens.size())) * span;
                 out.push_back(std::move(token));
             }
         }
@@ -129,7 +134,7 @@ CandidateResult alignCandidate(const std::vector<TextTokenRef>& textTokens,
         row.lo = lo;
         row.hi = hi;
         if (lo <= hi) {
-            const size_t width = static_cast<size_t>(hi - lo + 1);
+            const size_t width = static_cast<size_t>(hi) - static_cast<size_t>(lo) + 1U;
             row.dp.assign(width, negInf);
             row.choice.assign(width, 0);
         }
@@ -271,7 +276,7 @@ AlignmentResult Aligner::align(const std::vector<TextTokenRef>& textTokens,
                                const std::vector<TranscriptToken>& transcriptTokens,
                                const Anchor* previousAnchor, double chunkStartSeconds,
                                double targetAudioSeconds, int64_t expectedGlobalToken,
-                               const AlignmentConfig& config) const {
+                               const AlignmentConfig& config) {
     (void)chunkStartSeconds;
     AlignmentResult result;
     result.expectedGlobalToken = expectedGlobalToken;
@@ -364,7 +369,8 @@ AlignmentResult Aligner::align(const std::vector<TextTokenRef>& textTokens,
         const double firstTime = tokens.front().startSeconds;
         const double expectedStart =
             static_cast<double>(expectedGlobalToken) - rate * (targetAudioSeconds - firstTime);
-        int predictedTextIndex = static_cast<int>(std::llround(expectedStart - windowBase));
+        int predictedTextIndex =
+            static_cast<int>(std::llround(expectedStart - static_cast<double>(windowBase)));
         predictedTextIndex = std::clamp(predictedTextIndex, 0, m);
         addCandidate(predictedTextIndex);
     }

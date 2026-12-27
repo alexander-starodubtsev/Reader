@@ -140,7 +140,6 @@ AlignmentResult SyncService::alignTranscript(const TranscriptResult& transcript,
         localConfig.modelVersion = transcript.model;
     }
 
-    Aligner aligner;
     AlignmentResult best;
     bool haveBest = false;
     bool acceptedFound = false;
@@ -171,9 +170,9 @@ AlignmentResult SyncService::alignTranscript(const TranscriptResult& transcript,
             continue;
         }
         AlignmentResult candidate =
-            aligner.align(toRefs(windowTokens), transcriptTokens,
-                          previousAnchor.has_value() ? &*previousAnchor : nullptr, chunkStart,
-                          targetAudio, expectedToken, localConfig);
+            Aligner::align(toRefs(windowTokens), transcriptTokens,
+                           previousAnchor.has_value() ? &*previousAnchor : nullptr, chunkStart,
+                           targetAudio, expectedToken, localConfig);
         candidate.expansions = attempt;
         if ((!haveBest) || candidate.confidence > best.confidence ||
             (!best.accepted && candidate.accepted)) {
@@ -192,9 +191,9 @@ AlignmentResult SyncService::alignTranscript(const TranscriptResult& transcript,
         const auto allTokens = textStore_.tokensInRange(0, totalTokens);
         if (!allTokens.empty()) {
             AlignmentResult candidate =
-                aligner.align(toRefs(allTokens), transcriptTokens,
-                              previousAnchor.has_value() ? &*previousAnchor : nullptr, chunkStart,
-                              targetAudio, expectedToken, localConfig);
+                Aligner::align(toRefs(allTokens), transcriptTokens,
+                               previousAnchor.has_value() ? &*previousAnchor : nullptr, chunkStart,
+                               targetAudio, expectedToken, localConfig);
             candidate.usedGlobalFallback = true;
             candidate.expansions = expansions + 1;
             if (!haveBest || candidate.confidence >= best.confidence) {

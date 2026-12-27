@@ -77,7 +77,7 @@ void ensureLogging() {
             auto logger = std::make_shared<spdlog::logger>("app");
             spdlog::register_logger(logger);
             spdlog::set_default_logger(logger);
-        } catch (...) {
+        } catch (...) { // NOLINT(bugprone-empty-catch)
         }
     }
 }
@@ -170,7 +170,7 @@ struct ReaderEvent {
     std::string playbackState;
 };
 
-enum EventType : int {
+enum EventType : uint8_t {
     EventTextImported = 0,
     EventSyncMapChanged = 1,
     EventPositionChanged = 2,

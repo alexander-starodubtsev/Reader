@@ -6,7 +6,7 @@
 #include <string>
 
 /// Lifecycle status of an audio-to-text anchor.
-enum class AnchorStatus {
+enum class AnchorStatus : std::uint8_t {
     Tentative,
     Confirmed,
     Rejected,

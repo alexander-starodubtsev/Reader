@@ -259,9 +259,9 @@ void BookSession::notify(const BookEvent& event) {
         } catch (const std::exception& e) {
             try {
                 Logging::Get()->warn("BookSession listener threw: {}", e.what());
-            } catch (...) {
+            } catch (...) { // NOLINT(bugprone-empty-catch)
             }
-        } catch (...) {
+        } catch (...) { // NOLINT(bugprone-empty-catch)
         }
     }
 }

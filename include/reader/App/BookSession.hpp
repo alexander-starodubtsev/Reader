@@ -16,7 +16,7 @@
 #include <vector>
 
 /// Events published by an open BookSession.
-enum class BookEventType {
+enum class BookEventType : std::uint8_t {
     /// Text was imported or replaced.
     TextImported,
     /// Anchors/sync map or alignment coverage changed.

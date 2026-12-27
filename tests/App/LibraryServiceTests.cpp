@@ -62,8 +62,8 @@ TEST_F(LibraryServiceTest, AddsListsUpdatesAndPersistsBooks) {
         EXPECT_FALSE(library.updateMetadata(999, "x", "y"));
         const auto renamed = library.book(second.id);
         ASSERT_TRUE(renamed.has_value());
-        EXPECT_EQ(renamed->title, "Renamed");
-        EXPECT_EQ(renamed->author, "Author B");
+        EXPECT_EQ(renamed.value().title, "Renamed");
+        EXPECT_EQ(renamed.value().author, "Author B");
     }
 
     // Data survives reopening the registry database.
@@ -93,13 +93,13 @@ TEST_F(LibraryServiceTest, AssociatesTextSourceAndRemovesBooks) {
     EXPECT_TRUE(library.setTextSource(book.id, "story.epub"));
     auto withText = library.book(book.id);
     ASSERT_TRUE(withText.has_value());
-    EXPECT_EQ(withText->textFormat, "epub");
-    EXPECT_EQ(withText->textPath, fs::weakly_canonical(bookOne / "story.epub").string());
+    EXPECT_EQ(withText.value().textFormat, "epub");
+    EXPECT_EQ(withText.value().textPath, fs::weakly_canonical(bookOne / "story.epub").string());
 
     EXPECT_TRUE(library.setTextSource(book.id, (bookOne / "story.txt").string(), "fb2"));
     withText = library.book(book.id);
     ASSERT_TRUE(withText.has_value());
-    EXPECT_EQ(withText->textFormat, "fb2");
+    EXPECT_EQ(withText.value().textFormat, "fb2");
     EXPECT_FALSE(library.setTextSource(999, "story.txt"));
     EXPECT_FALSE(library.setTextSource(book.id, ""));
 

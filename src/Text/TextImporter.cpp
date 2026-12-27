@@ -75,7 +75,7 @@ std::pair<size_t, size_t> trimSpan(const std::string& text, size_t start, size_t
     return {start, end};
 }
 
-std::string trimString(std::string value) {
+std::string trimString(const std::string& value) {
     auto [start, end] = trimSpan(value, 0, value.size());
     return value.substr(start, end - start);
 }
@@ -303,7 +303,7 @@ struct RawBlock {
     std::string text;
 };
 
-ParsedDocument assembleBlocks(std::string format, const std::vector<RawBlock>& rawBlocks) {
+ParsedDocument assembleBlocks(const std::string& format, const std::vector<RawBlock>& rawBlocks) {
     (void)format;
     ParsedDocument doc;
     for (const auto& raw : rawBlocks) {
@@ -529,7 +529,7 @@ std::string readZipEntry(const std::string& data, const ZipEntry& entry) {
         throw std::runtime_error("TextImporter: zlib initialization failed");
     }
     std::string out;
-    const size_t chunkLimit = 64 * 1024;
+    const size_t chunkLimit = static_cast<size_t>(64U) * 1024U;
     out.resize(entry.uncompressedSize > 0 ? entry.uncompressedSize : 1024);
     stream.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(data.data() + dataStart));
     stream.avail_in = entry.compressedSize;
@@ -602,7 +602,7 @@ std::string attributeValue(const std::string& tag, const std::string& attrName) 
             return {};
         }
         const bool boundaryBefore =
-            pos == 0 || std::isspace(static_cast<unsigned char>(tag[pos - 1]));
+            pos == 0 || std::isspace(static_cast<unsigned char>(tag[pos - 1])) != 0;
         const size_t afterName = pos + attrName.size();
         if (!boundaryBefore || afterName >= tag.size() || tag[afterName] != '=') {
             ++pos;
@@ -716,20 +716,14 @@ std::vector<RawBlock> parseXhtmlBlocks(const std::string& html) {
             const bool isBlock = name == "p" || isHeading || name == "li" || name == "blockquote" ||
                                  name == "dt" || name == "dd";
             if (isBlock) {
-                if (selfClosing) {
-                    // A self-closing block ends any active capture.
+                if (selfClosing || (closing && inCapture && activeTag == name)) {
+                    // A self-closing block or a matching closing tag ends capture.
                     flush();
-                } else if (!closing) {
-                    if (inCapture && activeTag == name) {
-                        // Nested same tag; keep capturing.
-                    } else if (!inCapture) {
-                        inCapture = true;
-                        activeTag = name;
-                        captureHeading = isHeading;
-                        buffer.clear();
-                    }
-                } else if (inCapture && activeTag == name) {
-                    flush();
+                } else if (!closing && !inCapture) {
+                    inCapture = true;
+                    activeTag = name;
+                    captureHeading = isHeading;
+                    buffer.clear();
                 }
             }
         }
@@ -941,8 +935,8 @@ TextImportResult TextImporter::importBytes(std::string_view bytes, const std::st
         std::optional<TextImportResult> unchangedResult;
         db << "SELECT content_hash, source_format, normalization_version, tokenizer_version, "
               "node_count, token_count, length(display_text) FROM text_documents WHERE id = 1;" >>
-            [&](std::string storedHash, std::string storedFormat, int normVersion, int tokenVersion,
-                int64_t nodeCount, int64_t tokenCount, int64_t displayLen) {
+            [&](const std::string& storedHash, const std::string& storedFormat, int normVersion,
+                int tokenVersion, int64_t nodeCount, int64_t tokenCount, int64_t displayLen) {
                 if (storedHash == contentHash && storedFormat == normalizedFormat &&
                     normVersion == TextNormalizer::kNormalizationVersion &&
                     tokenVersion == TextNormalizer::kTokenizerVersion) {

@@ -243,16 +243,16 @@ TEST_F(TextStoreTest, ImportPlainTextCreatesHierarchyTokensAndOffsets) {
 
     const auto doc = text->document();
     ASSERT_TRUE(doc.has_value());
-    EXPECT_EQ(doc->id, 1);
-    EXPECT_EQ(doc->sourcePath, "source.txt");
-    EXPECT_EQ(doc->sourceFormat, "txt");
-    EXPECT_EQ(doc->contentHash, result.contentHash);
-    EXPECT_EQ(doc->importVersion, 1);
-    EXPECT_EQ(doc->normalizationVersion, TextNormalizer::kNormalizationVersion);
-    EXPECT_EQ(doc->tokenizerVersion, TextNormalizer::kTokenizerVersion);
-    EXPECT_EQ(doc->nodeCount, 5);
-    EXPECT_EQ(doc->tokenCount, 7);
-    EXPECT_EQ(doc->displayLength, input.size());
+    EXPECT_EQ(doc.value().id, 1);
+    EXPECT_EQ(doc.value().sourcePath, "source.txt");
+    EXPECT_EQ(doc.value().sourceFormat, "txt");
+    EXPECT_EQ(doc.value().contentHash, result.contentHash);
+    EXPECT_EQ(doc.value().importVersion, 1);
+    EXPECT_EQ(doc.value().normalizationVersion, TextNormalizer::kNormalizationVersion);
+    EXPECT_EQ(doc.value().tokenizerVersion, TextNormalizer::kTokenizerVersion);
+    EXPECT_EQ(doc.value().nodeCount, 5);
+    EXPECT_EQ(doc.value().tokenCount, 7);
+    EXPECT_EQ(doc.value().displayLength, input.size());
     EXPECT_TRUE(text->isIndexCurrent());
     EXPECT_EQ(text->displayText(), input);
 
@@ -304,16 +304,16 @@ TEST_F(TextStoreTest, ImportPlainTextCreatesHierarchyTokensAndOffsets) {
 
     const auto secondToken = text->tokenAtGlobalIndex(2);
     ASSERT_TRUE(secondToken.has_value());
-    EXPECT_EQ(secondToken->text, "second");
-    EXPECT_EQ(secondToken->nodeId, nodes[2].id);
+    EXPECT_EQ(secondToken.value().text, "second");
+    EXPECT_EQ(secondToken.value().nodeId, nodes[2].id);
 
     const size_t newOffset = input.find("New");
     const auto tokenAtNew = text->tokenAtDisplayOffset(newOffset);
     ASSERT_TRUE(tokenAtNew.has_value());
-    EXPECT_EQ(tokenAtNew->text, "new");
+    EXPECT_EQ(tokenAtNew.value().text, "new");
     const auto globalAtNew = text->globalTokenAtDisplayOffset(newOffset);
     ASSERT_TRUE(globalAtNew.has_value());
-    EXPECT_EQ(*globalAtNew, 4);
+    EXPECT_EQ(globalAtNew.value(), 4);
     EXPECT_FALSE(text->globalTokenAtDisplayOffset(input.size()).has_value());
 }
 
@@ -548,7 +548,7 @@ TEST_F(TextStoreTest, ImportFileChoosesFormatFromExtension) {
     }
     const auto result = importer->importFile(path.string());
     ASSERT_TRUE(result.imported);
-    EXPECT_EQ(text->document()->sourceFormat, "txt");
+    EXPECT_EQ(text->document().value().sourceFormat, "txt");
     EXPECT_EQ(text->search("disk").totalMatches, 1);
     EXPECT_THROW(importer->importFile((tempDir / "missing.txt").string()), std::runtime_error);
 }

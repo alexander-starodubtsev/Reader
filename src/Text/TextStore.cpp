@@ -33,7 +33,8 @@ std::vector<QueryUnit> parseQuery(const std::string& query, bool prefixLast) {
         // Split by whitespace so explicit trailing '*' can apply per chunk.
         size_t pos = 0;
         while (pos < trimmed.size()) {
-            while (pos < trimmed.size() && std::isspace(static_cast<unsigned char>(trimmed[pos]))) {
+            while (pos < trimmed.size() &&
+                   std::isspace(static_cast<unsigned char>(trimmed[pos])) != 0) {
                 ++pos;
             }
             if (pos >= trimmed.size()) {
@@ -41,7 +42,7 @@ std::vector<QueryUnit> parseQuery(const std::string& query, bool prefixLast) {
             }
             size_t end = pos;
             while (end < trimmed.size() &&
-                   !std::isspace(static_cast<unsigned char>(trimmed[end]))) {
+                   std::isspace(static_cast<unsigned char>(trimmed[end])) == 0) {
                 ++end;
             }
             std::string chunk = trimmed.substr(pos, end - pos);

@@ -43,7 +43,7 @@ std::string extractNumber(const std::string& json, const std::string& key, size_
     size_t begin = pos + needle.size();
     size_t end = begin;
     while (end < json.size() &&
-           (std::isdigit(static_cast<unsigned char>(json[end])) || json[end] == '-' ||
+           (std::isdigit(static_cast<unsigned char>(json[end])) != 0 || json[end] == '-' ||
             json[end] == '.' || json[end] == 'e' || json[end] == 'E' || json[end] == '+')) {
         ++end;
     }
