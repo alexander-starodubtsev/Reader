@@ -16,10 +16,11 @@ The synchronization layer must be invisible in normal use:
 
 - Text is readable and searchable immediately after import, independent of audio alignment.
 - Moving the playback position or jumping from a search result starts playback/reading without a blocking progress dialog; visible position is refined as background anchors arrive.
-- Current-minute anchors are produced ahead of the playback position on normal hardware; navigation far from the preprocessed area triggers high-priority work for the destination first.
-- When the current book's nearby work is complete, background capacity is used for other opened books without slowing the current book or UI.
+- Current-minute anchors are produced ahead of the playback position on normal hardware; navigation far from the preprocessed area triggers high-priority work for the destination first (local/sentence-level first, full-book work later).
+- Anchors are sentence-snapped and looked up with binary search over indexed anchor/sentence arrays; fuzzy prediction windows, not full-book scans, bound every alignment.
+- Once nearby foreground work is done, background preprocessing can use all remaining device capacity (leaving UI/playback headroom), persist results, and then automatically continue with other unfinished library books without slowing the current book.
 - Search over a 100k–500k word book returns first results in interactive time and does not degrade linearly with book size in the UI thread.
-- All synchronization, indexing, and transcription state survives restart and resumes from checkpoints.
+- All synchronization, indexing, and transcription state survives restart and resumes from checkpoints; a completed book only needs page/sync-map reads until the user reopens it.
 
 ## 2. Current state and starting point
 
@@ -72,7 +73,9 @@ reader_app (C++20, UI-agnostic)
   ├─ SyncPipeline         coverage → decode → transcribe(cache) → align → anchors
   ├─ PlaybackController   playback state/position, async seek, AudioOutput sink
   ├─ JobScheduler         P0–P4 priority, cancellation, reserved capacity
-  └─ (planned) MultiBookCoordinator, AnnotationService, StatsService, ImportService
+  ├─ (planned) SyncOrchestrator  focus-driven multi-book anchor planning/priorities
+  │                       (formerly MultiBookCoordinator; see docs/SYNC_ORCHESTRATOR.md)
+  └─ (planned) AnnotationService, StatsService, ImportService
           │
           ▼
 reader_core (Audio, Storage, Text, Sync)
@@ -184,6 +187,19 @@ Important edge cases handled explicitly:
 - User seek far away: reuse existing nearby anchors, otherwise enqueue high-priority transcription/alignment for the new location with a bounded local fallback; keep UI usable with an approximate map meanwhile.
 - Anchor drift: re-estimate local token rate from confirmed anchors; low-confidence streaks trigger a bounded re-anchor rather than expanding globally on every chunk.
 
+### 5.4 Anchor orchestration, priorities and module plan
+
+Implemented through a single `SyncOrchestrator` application service (detailed in `docs/SYNC_ORCHESTRATOR.md`). It hides chunking, decoders, Whisper pools, alignment windows, coverage and job IDs behind a small GUI-facing API (`setFocus`, `requestSyncAt`/`requestSyncAroundAudio`, `progress`, coarse events).
+
+New/confirming design requirements for this service:
+
+- **Position-driven planning:** the current book/position (`Text` or `Audio` mode, plus explicit jump/"Recognize" requests) determines P0 focus, P1 prefetch ahead/behind, P2 current-book remainder, then P3 other unfinished library books when idle.
+- **Sentence granularity:** anchors use nominal ~60 s cadence snapped to stable sentence boundaries; exact word timestamps are optional refinement evidence, not a requirement. Sentence/display boundary arrays make position↔sentence mapping a binary-search operation.
+- **Known fuzzy area + binary search:** predicted text/audio windows come from the focus position and nearest anchors/local rate; alignment searches only a bounded sentence window and uses binary search on ordered anchor/sentence/token arrays instead of linear scans.
+- **Coarse-to-fine:** jump/Recognize returns a local sentence-level anchor quickly; a sparse seed pass can give a whole-book overview before densifying gaps; continuous background preprocessing prefers sequential chunk ranges for throughput.
+- **Capacity and continuation:** once foreground work is covered, background processing may use all remaining device capacity (with reserved UI/playback headroom and mobile power policy), persist results, and automatically continue with other library books; completed books need only page/sync-map reads afterwards.
+- **Shared resources and invalidation:** one global `TranscriberPool` across books, one serialized anchor writer per book, contiguous decode reuse, and coverage validity tied to audio fingerprint/text version/algorithm+model so text vs. audio vs. algorithm changes invalidate only what is stale.
+
 ## 6. Background processing and prioritization
 
 ### 6.1 Job model
@@ -219,6 +235,7 @@ Additional rules:
 - Cooperative cancellation at safe checkpoints (between chunks/segments/batches), never leaving half-written DB transactions; completed chunks remain cached.
 - Scheduler is stateful enough to resume after restart from stored coverage/anchors/transcripts; avoid depending on in-memory-only job queues.
 - Prefer low-latency small tasks for P0 and larger batched tasks for idle/other-book work so foreground requests preempt quickly.
+- `SyncOrchestrator` owns the policy: the active focused book gets P0–P2; when its nearby work and remainder are done, P3 other books continue automatically (fair per-book batches, skipped when policy disables background processing). Background work can saturate all non-reserved workers/transcriber contexts; per-book commits stay serialized and the global transcriber pool caps memory across books.
 
 ### 6.3 Perceived-latency contract
 
@@ -237,6 +254,7 @@ Per-book `.book_cache/meta.db` already exists; extend it rather than creating a 
 - Indexes: anchors by `(book_id/implicit, audio_seconds)` and text position; tokens/nodes ordered by position; FTS5 row mapping.
 - Store algorithm/model/normalization versions so stale derived data can be detected and rebuilt incrementally.
 - WAL + `busy_timeout`, one writer, snapshot reads; avoid holding locks during Whisper/FFmpeg work.
+- Store audio fingerprint and text content hash/version alongside coverage/anchor validity (using `processing_state`/coverage metadata) so text reimport invalidates anchors while keeping cached transcripts, and audio changes invalidate affected chunks.
 - Library-wide state (list of known books, paths, recent books/positions) needs a small application-level registry (either a global DB/config or explicit library folder scanning). Keep per-book data self-contained in `.book_cache/`.
 
 Planned GUI-facing tables (add via next per-book migration; keep data per book):
@@ -251,11 +269,13 @@ Performance is a requirement, so every major milestone includes measurement befo
 - Build repeatable benchmarks for: book scan/import, tokenization/FTS indexing, search latency (hot/cold, prefix/phrase), decode throughput, whisper transcription, anchor alignment, scheduler responsiveness/preemption, restart recovery.
 - Use fixed synthetic + small real fixtures; measure p50/p95 and CPU/memory; compare against the baseline from the previous milestone; do not accept obvious regressions.
 - Main optimization levers:
-  - Never re-decode/re-transcribe cached chunks; key transcript cache by content hash + model/language/options.
+  - Never re-decode/re-transcribe cached chunks; key transcript cache by content hash + model/language/options; reuse transcripts on alignment-only changes.
   - Decode only requested audio ranges; avoid full-book decoding/prefetch; reuse sequential decoder state within a worker where safe.
   - Bound Whisper work (30–60 s chunks, model/language cached per worker, skip silence, limit concurrent contexts by memory), and keep model loading off the UI thread.
+  - Use sentence-level anchors and binary-search anchor/sentence/token index arrays; build alignment windows from the focus position/nearest anchors instead of scanning books.
+  - Use coarse-to-fine anchor passes for fast jump responsiveness; saturate non-reserved workers for background processing and continue automatically across library books.
   - Use SQLite FTS5/inverted indexes, batched inserts, transactions, and prepared statements; eliminate linear scans and per-frame queries.
-  - Keep hot immutable snapshots (anchor map, visible text range, prefix sums) in memory; update via batched events.
+  - Keep hot immutable snapshots (anchor map, visible text range, sentence offsets, prefix sums) in memory; update via batched events.
   - Avoid copying large sample buffers; convert directly into target Whisper format; deduplicate jobs/ranges.
   - Respect memory/CPU budgets across multiple books; idle work must yield immediately to foreground work.
 - Verify with sanitizers (ASan/UBSan/TSan) and concurrency stress tests; profile representative workloads before adding micro-optimizations.
@@ -289,7 +309,7 @@ Performance is a requirement, so every major milestone includes measurement befo
 Done: `JobScheduler` (priority, cancellation, dedupe, reserved capacity), `LibraryService`, `BookSession`, `TranscriberPool`, `SyncPipeline`, `PlaybackController` with `AudioOutput` abstraction; tests in `tests/App`; `reader_capi` C ABI with `tests/Capi` and Dart FFI bindings.
 
 Remaining:
-- Multi-book coordinator: active-book priority switching, P1 prefetch around the playhead, P0 jump/destination requests, P3 idle work on other books, mobile background policy (single-book requests are exposed through CAPI today).
+- `SyncOrchestrator` (see `docs/SYNC_ORCHESTRATOR.md`): focus-driven P0/P1/P2/P3 planning, sentence-granular anchors with binary-search lookups, coarse-to-fine jumps, full-capacity background saturation, automatic library continuation, shared transcriber pool, per-book serialized commits, mobile/background policy (single-book requests are exposed through CAPI today).
 - Background import orchestration (audio prepare/scans, text import/index jobs).
 - Real platform `AudioOutput` implementations per OS (currently `NullAudioOutput`); playback speed control.
 - Tests: end-to-end priority/preemption with the pipeline, concurrent workers + TSan, multi-book resource sharing, service-level latency assertions.
