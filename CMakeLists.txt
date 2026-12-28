@@ -93,6 +93,15 @@ if(READER_BUILD_DOCS)
 
     find_package(Doxygen REQUIRED)
 
+    find_program(DOT_EXECUTABLE dot)
+    if(DOT_EXECUTABLE)
+        set(READER_DOXYGEN_HAVE_DOT YES)
+        message(STATUS "Reader: Doxygen graphs enabled (dot: ${DOT_EXECUTABLE})")
+    else()
+        set(READER_DOXYGEN_HAVE_DOT NO)
+        message(STATUS "Reader: Graphviz dot not found; Doxygen graphs disabled")
+    endif()
+
     set(DOXYFILE_IN
         ${CMAKE_CURRENT_SOURCE_DIR}/docs/Doxyfile.in
     )
@@ -110,7 +119,7 @@ if(READER_BUILD_DOCS)
     add_custom_target(docs
         COMMAND ${DOXYGEN_EXECUTABLE} ${DOXYFILE_OUT}
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-        COMMENT "Generating API documentation"
+        COMMENT "Generating Doxygen HTML documentation in ${CMAKE_CURRENT_BINARY_DIR}/docs/html"
         VERBATIM
     )
 endif()

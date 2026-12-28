@@ -1,0 +1,73 @@
+/**
+ * @defgroup group_core_audio Audio
+ * @ingroup group_core
+ * @brief Audio metadata scanning, FFmpeg decoding and Whisper transcription.
+ *
+ * `AudioFilesBase` scans a book directory and maintains file metadata in the
+ * per-book SQLite cache. `Decoder` performs sequential/multi-file FFmpeg decode
+ * and resampling to an `AudioTarget`. `AudioTranscriber` wraps whisper.cpp for
+ * plain or structured timestamped transcription.
+ */
+
+/**
+ * @defgroup group_core_storage Storage
+ * @ingroup group_core
+ * @brief Per-book SQLite cache, schema migrations and connection locking.
+ *
+ * `BookStore` owns `<bookDir>/.book_cache/meta.db`, applies forward schema
+ * migrations and serializes access through a recursive mutex. See the
+ * database-schema Markdown guide in `docs/` for the table reference.
+ */
+
+/**
+ * @defgroup group_core_text Text
+ * @ingroup group_core
+ * @brief Canonical text model, normalization, import and FTS5 search.
+ *
+ * `TextImporter` parses TXT/FB2/EPUB into a node/token hierarchy and FTS5
+ * index; `TextStore` reads canonical text and performs indexed, paged search;
+ * `TextNormalizer` provides shared folding/tokenization with display byte
+ * spans.
+ */
+
+/**
+ * @defgroup group_core_sync Sync
+ * @ingroup group_core
+ * @brief Transcript caching, anchors, alignment and audio/text mapping.
+ *
+ * `SyncService` coordinates local anchor-guided alignment using `Aligner`,
+ * persists transcripts/anchors/coverage through `SyncStore` types, and answers
+ * bidirectional position queries through `SyncMap`. `SentenceIndex` provides
+ * binary-searchable sentence spans.
+ */
+
+/**
+ * @defgroup group_core Core Library (`reader_core`)
+ * @brief UI-agnostic storage, audio, text and sync modules.
+ */
+
+/**
+ * @defgroup group_app_services Application Services (`reader_app`)
+ * @brief Scheduling, library registry, book sessions, sync orchestration and playback.
+ *
+ * `JobScheduler` runs prioritized, deduplicated, cancellable work.
+ * `LibraryService` keeps the global book registry. `BookSession` exposes one
+ * book's text/search/sync/positions/events. `TranscriberPool` bounds Whisper
+ * contexts. `SyncPipeline` and `SyncOrchestrator` execute persistent chunked
+ * synchronization. `PlaybackController` drives decoded audio into an
+ * `AudioOutput` sink.
+ */
+
+/**
+ * @defgroup group_capi C API (`reader_capi`)
+ * @brief Stable C ABI and JSON contracts for external frontends.
+ *
+ * The C ABI is exposed by `include/reader/capi/reader_capi.h` and implemented
+ * by the shared `reader_capi` library. See the C ABI Markdown guide in `docs/`
+ * for lifecycle, error handling and JSON shapes.
+ */
+
+/**
+ * @defgroup group_shared Shared Utilities
+ * @brief Logging configuration and timing helpers available to all layers.
+ */

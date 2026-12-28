@@ -3,10 +3,11 @@
 # ============================================
 
 PROJECT_NAME           = Reader
-PROJECT_BRIEF          = "Document reader"
+PROJECT_BRIEF          = "Local, offline audiobook + ebook reader with synchronized audio and text"
 PROJECT_NUMBER         = @PROJECT_VERSION@
 
-OUTPUT_DIRECTORY       = @CMAKE_CURRENT_BINARY_DIR@/docs
+OUTPUT_DIRECTORY       = @CMAKE_CURRENT_BINARY_DIR@
+OUTPUT_LANGUAGE        = English
 
 # ============================================
 # INPUT
@@ -14,6 +15,8 @@ OUTPUT_DIRECTORY       = @CMAKE_CURRENT_BINARY_DIR@/docs
 
 INPUT                  = \
     @CMAKE_CURRENT_SOURCE_DIR@/include/reader \
+    @CMAKE_CURRENT_SOURCE_DIR@/include/README.md \
+    @CMAKE_CURRENT_SOURCE_DIR@/src \
     @CMAKE_CURRENT_SOURCE_DIR@/docs
 
 INPUT_ENCODING         = UTF-8
@@ -22,18 +25,24 @@ FILE_PATTERNS          = \
     *.h \
     *.hpp \
     *.cpp \
-    *.md
+    *.md \
+    *.dox
 
 RECURSIVE              = YES
 
 EXCLUDE                = \
     @CMAKE_CURRENT_SOURCE_DIR@/external \
     @CMAKE_CURRENT_SOURCE_DIR@/tests \
-    @CMAKE_CURRENT_SOURCE_DIR@/build
+    @CMAKE_CURRENT_SOURCE_DIR@/build \
+    @CMAKE_CURRENT_SOURCE_DIR@/build-docs
 
 EXCLUDE_PATTERNS       = \
     */.git/* \
-    */build/*
+    */build/* \
+    */external/* \
+    */tests/*
+
+USE_MDFILE_AS_MAINPAGE = @CMAKE_CURRENT_SOURCE_DIR@/docs/mainpage.md
 
 # ============================================
 # EXTRACTION
@@ -41,115 +50,183 @@ EXCLUDE_PATTERNS       = \
 
 EXTRACT_ALL            = NO
 EXTRACT_PRIVATE        = NO
+EXTRACT_PRIV_VIRTUAL   = NO
+EXTRACT_PACKAGE        = NO
 EXTRACT_STATIC         = NO
 EXTRACT_LOCAL_CLASSES  = NO
 EXTRACT_LOCAL_METHODS  = NO
+EXTRACT_ANON_NSPACES   = NO
 
 HIDE_UNDOC_MEMBERS     = YES
 HIDE_UNDOC_CLASSES     = YES
-
 HIDE_FRIEND_COMPOUNDS  = YES
+RESOLVE_UNNAMED_PARAMS = YES
+
+CASE_SENSE_NAMES       = SYSTEM
+HIDE_SCOPE_NAMES       = NO
+SHOW_HEADERFILE        = YES
+SHOW_INCLUDE_FILES     = YES
+SHOW_USED_FILES        = YES
 
 # ============================================
 # WARNINGS
 # ============================================
 
+QUIET                  = NO
 WARNINGS               = YES
 WARN_IF_UNDOCUMENTED   = YES
 WARN_IF_DOC_ERROR      = YES
 WARN_IF_INCOMPLETE_DOC = YES
-
 WARN_NO_PARAMDOC       = NO
+WARN_AS_ERROR          = NO
 
 WARN_FORMAT            = "$file:$line: $text"
 
 # ============================================
-# MARKDOWN
+# MARKDOWN AND PARSING
 # ============================================
 
 MARKDOWN_SUPPORT       = YES
-
-USE_MDFILE_AS_MAINPAGE = @CMAKE_CURRENT_SOURCE_DIR@/docs/mainpage.md
-
-# ============================================
-# C++
-# ============================================
+TOC_INCLUDE_HEADINGS   = 2
+AUTOLINK_SUPPORT       = YES
+BUILTIN_STL_SUPPORT    = YES
+CPP_CLI_SUPPORT        = NO
 
 OPTIMIZE_OUTPUT_FOR_C  = NO
 OPTIMIZE_OUTPUT_JAVA   = NO
 
-EXTRACT_LOCAL_METHODS  = NO
-
-# ============================================
-# DOCUMENTATION
-# ============================================
-
 JAVADOC_AUTOBRIEF      = YES
 QT_AUTOBRIEF           = NO
+MULTILINE_CPP_IS_BRIEF = NO
+INHERIT_DOCS           = YES
+SEPARATE_MEMBER_PAGES  = NO
+
+# ============================================
+# ALIASES
+# ============================================
+
+ALIASES += threadsafe="\par Thread safety\n"
+ALIASES += notthreadsafe="\par Thread safety\n"
+ALIASES += invariant="\par Invariants\n"
+ALIASES += precondition="\par Preconditions\n"
+ALIASES += postcondition="\par Postconditions\n"
+
+# ============================================
+# DOCUMENTATION OUTPUT
+# ============================================
 
 BRIEF_MEMBER_DESC      = YES
 REPEAT_BRIEF           = YES
-
 ALWAYS_DETAILED_SEC    = NO
+FULL_PATH_NAMES        = YES
+STRIP_FROM_PATH        = @CMAKE_CURRENT_SOURCE_DIR@
+STRIP_FROM_INC_PATH    = @CMAKE_CURRENT_SOURCE_DIR@/include
+TAB_SIZE               = 4
+
+SORT_MEMBER_DOCS       = YES
+SORT_BRIEF_DOCS        = NO
+SORT_MEMBERS_CTORS_1ST = YES
+SORT_GROUP_NAMES       = NO
+SORT_BY_SCOPE_NAME     = NO
+
+GENERATE_TODOLIST      = YES
+GENERATE_TESTLIST      = YES
+GENERATE_BUGLIST       = YES
+GENERATE_DEPRECATEDLIST = YES
+MAX_INITIALIZER_LINES  = 30
+SHOW_FILES             = YES
+SHOW_NAMESPACES        = YES
 
 # ============================================
-# RELATIONS
-# ============================================
-
-REFERENCED_BY_RELATION = YES
-REFERENCES_RELATION    = YES
-
-REFERENCES_LINK_SOURCE = YES
-
-# ============================================
-# SOURCE CODE
+# RELATIONS AND SOURCE BROWSING
 # ============================================
 
 SOURCE_BROWSER         = YES
 INLINE_SOURCES         = NO
-
+STRIP_CODE_COMMENTS    = NO
+REFERENCED_BY_RELATION = YES
+REFERENCES_RELATION    = YES
+REFERENCES_LINK_SOURCE = YES
 VERBATIM_HEADERS       = YES
 
 # ============================================
-# OUTPUT
+# OUTPUT FORMATS
 # ============================================
 
 GENERATE_HTML          = YES
 GENERATE_LATEX         = NO
 GENERATE_XML           = NO
+GENERATE_DOCBOOK       = NO
+GENERATE_MAN           = NO
+GENERATE_RTF           = NO
 
 HTML_OUTPUT            = html
-
-HTML_COLORSTYLE        = LIGHT
-
+HTML_FILE_EXTENSION    = .html
 HTML_DYNAMIC_MENUS     = YES
 HTML_DYNAMIC_SECTIONS  = YES
-
 HTML_CODE_FOLDING      = YES
-HTML_COPY_CLIPBOARD    = YES
-
+HTML_COLORSTYLE        = LIGHT
+HTML_COLORSTYLE_HUE    = 209
+HTML_COLORSTYLE_SAT    = 255
+HTML_COLORSTYLE_GAMMA  = 113
 GENERATE_TREEVIEW      = YES
-TREEVIEW_WIDTH         = 250
-
+TREEVIEW_WIDTH         = 300
+ENUM_VALUES_PER_LINE   = 4
+DISABLE_INDEX          = NO
+FULL_SIDEBAR           = NO
+EXT_LINKS_IN_WINDOW    = NO
+OBFUSCATE_EMAILS       = YES
 SEARCHENGINE           = YES
+SERVER_BASED_SEARCH    = NO
 
 # ============================================
 # THEME
 # ============================================
 
-HTML_EXTRA_STYLESHEET  = @AWESOME_CSS_DIR@/doxygen-awesome.css
+HTML_HEADER            = @CMAKE_CURRENT_SOURCE_DIR@/docs/doxygen/header.html
 
-HTML_EXTRA_FILES       =
+HTML_EXTRA_STYLESHEET  = \
+    @AWESOME_CSS_DIR@/doxygen-awesome.css \
+    @AWESOME_CSS_DIR@/doxygen-awesome-sidebar-only.css \
+    @AWESOME_CSS_DIR@/doxygen-awesome-sidebar-only-darkmode-toggle.css \
+    @CMAKE_CURRENT_SOURCE_DIR@/docs/doxygen/custom.css
+
+HTML_EXTRA_FILES       = \
+    @AWESOME_CSS_DIR@/doxygen-awesome-darkmode-toggle.js \
+    @AWESOME_CSS_DIR@/doxygen-awesome-fragment-copy-button.js \
+    @AWESOME_CSS_DIR@/doxygen-awesome-paragraph-link.js \
+    @AWESOME_CSS_DIR@/doxygen-awesome-interactive-toc.js \
+    @AWESOME_CSS_DIR@/doxygen-awesome-tabs.js
 
 # ============================================
 # GRAPHS
 # ============================================
 
-HAVE_DOT               = NO
-CLASS_DIAGRAMS         = YES
+HAVE_DOT               = @READER_DOXYGEN_HAVE_DOT@
+DOT_NUM_THREADS        = 0
+DOT_COMMON_ATTR        = "fontname=Helvetica,fontsize=10"
+DOT_EDGE_ATTR          = "labelfontname=Helvetica,labelfontsize=10"
+DOT_NODE_ATTR          = "shape=box,height=0.2,width=0.4"
+DOT_MULTI_TARGETS      = YES
+DOT_IMAGE_FORMAT       = svg
+DOT_GRAPH_MAX_NODES    = 50
+MAX_DOT_GRAPH_DEPTH    = 0
+DOT_CLEANUP            = YES
+
+CLASS_GRAPH            = YES
+COLLABORATION_GRAPH    = YES
+GROUP_GRAPHS           = YES
+TEMPLATE_RELATIONS     = YES
+INCLUDE_GRAPH          = YES
+INCLUDED_BY_GRAPH      = YES
+CALL_GRAPH             = YES
+CALLER_GRAPH           = YES
+GRAPHICAL_HIERARCHY    = YES
+DIRECTORY_GRAPH        = YES
+DIR_GRAPH_MAX_DEPTH    = 1
 
 # ============================================
 # OTHER
 # ============================================
 
-TAB_SIZE               = 4
+ALPHABETICAL_INDEX     = YES
