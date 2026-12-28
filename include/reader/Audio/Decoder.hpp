@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Single-threaded FFmpeg audio decoder and resampler.
+ * @addtogroup group_core_audio
+ * @{
+ */
+
 #include "reader/Audio/AudioTarget.hpp"
 
 #include <cstdint>
@@ -35,8 +42,8 @@ class Decoder {
      * Initializes the decoder using the specified audio database
      * and target audio format.
      *
-     * @param bd Reference to a prepared AudioFilesBase instance.
-     *           The referenced object must outlive the Decoder instance.
+     * @param audioFilesBase Reference to a prepared AudioFilesBase instance.
+     *        The referenced object must outlive the Decoder instance.
      * @param target Target audio format. Defaults to the Whisper format.
      *
      * @throws std::runtime_error If the target format is invalid
@@ -170,3 +177,5 @@ class Decoder {
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+
+/** @} */ // group_core_audio

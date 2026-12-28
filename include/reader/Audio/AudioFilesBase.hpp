@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Audiobook file metadata, scanning and progress persistence.
+ * @addtogroup group_core_audio
+ * @{
+ */
+
 #include "reader/Audio/FileInfo.hpp"
 
 #include <cstdint>
@@ -279,3 +286,5 @@ class AudioFilesBase {
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+
+/** @} */ // group_core_audio

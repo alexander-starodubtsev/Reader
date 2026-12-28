@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Canonical document, node, token, position and search result types.
+ * @addtogroup group_core_text
+ * @{
+ */
+
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -131,3 +138,5 @@ struct SearchResult {
     int64_t totalMatches = 0;
     bool hasMore = false;
 };
+
+/** @} */ // group_core_text

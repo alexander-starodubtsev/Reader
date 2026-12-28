@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Target sample rate/channel/format for audio decoding.
+ * @addtogroup group_core_audio
+ * @{
+ */
+
 #include <cstdint>
 
 /**
@@ -52,3 +59,5 @@ struct AudioTarget {
      */
     static AudioTarget playback() { return {48000, 2, SampleFormat::F32}; }
 };
+
+/** @} */ // group_core_audio

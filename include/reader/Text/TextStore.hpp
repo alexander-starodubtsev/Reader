@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Canonical text read queries and FTS5 indexed search.
+ * @addtogroup group_core_text
+ * @{
+ */
+
 #include "reader/Storage/BookStore.hpp"
 #include "reader/Text/TextModel.hpp"
 
@@ -65,3 +72,5 @@ class TextStore {
 
 /// Builds the FTS5 MATCH expression for a query (exposed for tests).
 std::string buildFtsQuery(const std::string& query, bool prefixLast = false);
+
+/** @} */ // group_core_text

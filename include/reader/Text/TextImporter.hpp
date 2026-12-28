@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief TXT/FB2/EPUB import into the canonical text model and FTS5 index.
+ * @addtogroup group_core_text
+ * @{
+ */
+
 #include "reader/Storage/BookStore.hpp"
 #include "reader/Text/TextModel.hpp"
 
@@ -45,3 +52,5 @@ class TextImporter {
   private:
     BookStore* store_;
 };
+
+/** @} */ // group_core_text

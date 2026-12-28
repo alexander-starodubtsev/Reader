@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief SQLite persistence for anchors, transcripts and coverage.
+ * @addtogroup group_core_sync
+ * @{
+ */
+
 #include "reader/Storage/BookStore.hpp"
 #include "reader/Sync/Anchor.hpp"
 #include "reader/Sync/Transcript.hpp"
@@ -141,3 +148,5 @@ class CoverageStore {
   private:
     BookStore* store_;
 };
+
+/** @} */ // group_core_sync

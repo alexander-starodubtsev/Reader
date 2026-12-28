@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Per-book SQLite cache connection and schema migrations.
+ * @addtogroup group_core_storage
+ * @{
+ */
+
 #include <sqlite_modern_cpp.h>
 
 #include <cstdint>
@@ -86,3 +93,5 @@ class BookStore {
 /// Executes schema migrations on an already opened connection.
 /// Used by BookStore and by AudioFilesBase so both share one schema.
 void migrateBookStoreSchema(sqlite::database& db);
+
+/** @} */ // group_core_storage

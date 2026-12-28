@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Audio-to-text anchor model and text position ordering.
+ * @addtogroup group_core_sync
+ * @{
+ */
+
 #include "reader/Text/TextModel.hpp"
 
 #include <cstdint>
@@ -49,3 +56,5 @@ struct Anchor {
 /// Strict ordering of text positions used for monotonicity checks.
 bool textPositionLess(const TextPosition& lhs, const TextPosition& rhs);
 bool textPositionEqual(const TextPosition& lhs, const TextPosition& rhs);
+
+/** @} */ // group_core_sync

@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Global book registry database and metadata operations.
+ * @addtogroup group_app_services
+ * @{
+ */
+
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -88,3 +95,5 @@ class LibraryService {
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+
+/** @} */ // group_app_services

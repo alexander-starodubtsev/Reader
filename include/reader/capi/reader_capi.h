@@ -1,6 +1,11 @@
 #ifndef READER_CAPI_H
 #define READER_CAPI_H
 
+/**
+ * @addtogroup group_capi
+ * @{
+ */
+
 #include <stdint.h>
 
 /**
@@ -171,6 +176,7 @@ READER_CAPI_EXPORT char* reader_book_import_text_json(ReaderBook* book, const ch
 /**
  * @brief Returns text nodes as a JSON array.
  *
+ * @param book Opened book handle.
  * @param kind READER_NODES_ALL (-1), READER_NODES_BLOCKS (-2), or 0..4.
  * @param offset Zero-based index into the filtered node list.
  * @param limit Maximum nodes to return (<= 0 returns all remaining).
@@ -291,5 +297,7 @@ READER_CAPI_EXPORT double reader_book_load_audio_position(ReaderBook* book);
 #ifdef __cplusplus
 /// Linkage-friendly C++ alias for the C ABI header name.
 #endif
+
+/** @} */ // group_capi
 
 #endif // READER_CAPI_H

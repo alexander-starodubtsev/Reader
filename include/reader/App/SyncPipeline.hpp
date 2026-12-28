@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Per-book chunked synchronization pipeline over JobScheduler.
+ * @addtogroup group_app_services
+ * @{
+ */
+
 #include "reader/App/BookSession.hpp"
 #include "reader/App/JobScheduler.hpp"
 #include "reader/App/Transcriber.hpp"
@@ -119,3 +126,5 @@ class SyncPipeline {
     struct Impl;
     std::shared_ptr<Impl> impl_;
 };
+
+/** @} */ // group_app_services

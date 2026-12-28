@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Scoped elapsed-time measurement helper.
+ * @addtogroup group_shared
+ * @{
+ */
+
 #include <chrono>
 #include <iostream>
 #include <string>
@@ -85,3 +92,5 @@ class ScopedTimer {
   private:
     Clock::time_point start_;
 };
+
+/** @} */ // group_shared

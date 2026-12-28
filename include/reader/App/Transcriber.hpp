@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Abstract speech-to-text interface and bounded transcriber pool.
+ * @addtogroup group_app_services
+ * @{
+ */
+
 #include "reader/Sync/Transcript.hpp"
 
 #include <cstddef>
@@ -92,3 +99,5 @@ class TranscriberPool {
   private:
     std::shared_ptr<Impl> impl_;
 };
+
+/** @} */ // group_app_services

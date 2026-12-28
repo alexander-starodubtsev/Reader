@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Decode-ahead playback controller and audio output abstraction.
+ * @addtogroup group_app_services
+ * @{
+ */
+
 #include "reader/Audio/AudioFilesBase.hpp"
 #include "reader/Audio/AudioTarget.hpp"
 
@@ -134,3 +141,5 @@ class PlaybackController {
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+
+/** @} */ // group_app_services

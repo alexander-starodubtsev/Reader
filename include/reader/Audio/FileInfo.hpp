@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Metadata record for one audio file.
+ * @addtogroup group_core_audio
+ * @{
+ */
+
 #include <cstdint>
 #include <string>
 
@@ -68,3 +75,5 @@ struct FileInfo {
      */
     std::string title;
 };
+
+/** @} */ // group_core_audio

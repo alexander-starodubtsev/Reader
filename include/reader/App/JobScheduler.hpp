@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Prioritized worker pool with dedupe, cancellation and reserved foreground capacity.
+ * @addtogroup group_app_services
+ * @{
+ */
+
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -139,3 +146,5 @@ class JobScheduler {
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+
+/** @} */ // group_app_services

@@ -1,5 +1,10 @@
 #pragma once
 
+/**
+ * @addtogroup group_shared
+ * @{
+ */
+
 #include <cstddef>
 #include <filesystem>
 #include <memory>
@@ -116,3 +121,5 @@ inline std::shared_ptr<spdlog::logger> Get() {
     return logger;
 }
 } // namespace Logging
+
+/** @} */ // group_shared

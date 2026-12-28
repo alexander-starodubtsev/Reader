@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Alignment coordination, sync map queries and coverage state.
+ * @addtogroup group_core_sync
+ * @{
+ */
+
 #include "reader/Storage/BookStore.hpp"
 #include "reader/Sync/Aligner.hpp"
 #include "reader/Sync/SyncMap.hpp"
@@ -65,3 +72,5 @@ class SyncService {
     TranscriptStore transcriptStore_;
     CoverageStore coverageStore_;
 };
+
+/** @} */ // group_core_sync

@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Local anchor-guided alignment engine and configuration.
+ * @addtogroup group_core_sync
+ * @{
+ */
+
 #include "reader/Sync/Anchor.hpp"
 #include "reader/Sync/Transcript.hpp"
 #include "reader/Text/TextModel.hpp"
@@ -105,3 +112,5 @@ class Aligner {
                                  double targetAudioSeconds, int64_t expectedGlobalToken,
                                  const AlignmentConfig& config = {});
 };
+
+/** @} */ // group_core_sync

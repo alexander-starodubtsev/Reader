@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Structured transcript result types with word timestamps.
+ * @addtogroup group_core_sync
+ * @{
+ */
+
 #include <string>
 #include <vector>
 
@@ -37,3 +44,5 @@ struct TranscriptResult {
     /// Concatenates all segment texts.
     std::string fullText() const;
 };
+
+/** @} */ // group_core_sync

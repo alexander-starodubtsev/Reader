@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Binary-searchable sentence span index.
+ * @addtogroup group_core_sync
+ * @{
+ */
+
 #include "reader/Storage/BookStore.hpp"
 
 #include <cstddef>
@@ -49,3 +56,5 @@ class SentenceIndex {
   private:
     std::vector<SentenceSpan> spans_;
 };
+
+/** @} */ // group_core_sync

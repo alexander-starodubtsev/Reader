@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Per-book session facade: text, search, sync, positions and events.
+ * @addtogroup group_app_services
+ * @{
+ */
+
 #include "reader/Audio/AudioFilesBase.hpp"
 #include "reader/Storage/BookStore.hpp"
 #include "reader/Sync/SyncService.hpp"
@@ -133,3 +140,5 @@ class BookSession {
     std::map<int, Listener> listeners_;
     int nextListenerId_ = 1;
 };
+
+/** @} */ // group_app_services

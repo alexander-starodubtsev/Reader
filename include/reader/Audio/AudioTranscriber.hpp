@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Whisper speech-to-text wrapper with plain and structured results.
+ * @addtogroup group_core_audio
+ * @{
+ */
+
 #include "reader/Sync/Transcript.hpp"
 
 #include <memory>
@@ -117,3 +124,5 @@ class AudioTranscriber {
 
     std::unique_ptr<Impl> pImpl;
 };
+
+/** @} */ // group_core_audio

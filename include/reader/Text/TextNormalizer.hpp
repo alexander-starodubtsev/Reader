@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Shared normalization, tokenization and content hashing.
+ * @addtogroup group_core_text
+ * @{
+ */
+
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -68,3 +75,5 @@ class TextNormalizer {
     /// True if display contains only whitespace characters.
     static bool isBlank(std::string_view utf8);
 };
+
+/** @} */ // group_core_text

@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Monotonic bidirectional audio/text interpolation map.
+ * @addtogroup group_core_sync
+ * @{
+ */
+
 #include "reader/Sync/Anchor.hpp"
 
 #include <optional>
@@ -44,3 +51,5 @@ class SyncMap {
   private:
     std::vector<Anchor> anchors_;
 };
+
+/** @} */ // group_core_sync

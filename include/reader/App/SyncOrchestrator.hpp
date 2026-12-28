@@ -1,5 +1,12 @@
 #pragma once
 
+/**
+ * @file
+ * @brief Focus-driven multi-book synchronization planner and progress API.
+ * @addtogroup group_app_services
+ * @{
+ */
+
 #include "reader/App/BookSession.hpp"
 #include "reader/App/JobScheduler.hpp"
 #include "reader/App/SyncPipeline.hpp"
@@ -144,3 +151,5 @@ class SyncOrchestrator {
     struct Impl;
     std::shared_ptr<Impl> impl_;
 };
+
+/** @} */ // group_app_services
