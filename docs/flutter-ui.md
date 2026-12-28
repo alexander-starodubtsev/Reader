@@ -20,12 +20,17 @@ Implemented vertical slice (G0/G1 base):
   hit jumps to its paragraph, saves the text position, and (when mapped) seeks
   audio to the corresponding time and requests high-priority sync around it.
 - **Playback bar** (`lib/widgets/playback_bar.dart`): play/pause, stop, seek
-  slider, elapsed/total and time-left display, background job/sync indicator,
+  slider, elapsed/total and time-left display, orchestrator sync progress
+  indicator (percent while syncing, degraded retry state, complete state),
   anchor count. Uses the core's `PlaybackController`/`NullAudioOutput` (silent,
   real-time clock) until a platform audio output adapter is added.
+- **Orchestrator sync UI**: reports text/audio focus automatically, exposes a
+  "Synchronize here" toolbar action (`requestSyncAt`), requests audio sync on
+  seek/tap (`requestSyncAroundAudio`), and polls `reader_book_sync_progress_json`.
 - **Tap-to-listen**: tapping inside a paragraph saves the text position and
   asks the core to map that display byte offset to audio time; if no mapping
-  exists yet it reports that gently instead of blocking.
+  exists yet it requests orchestrator sync at that position and reports that
+  gently instead of blocking.
 - **Events/polling**: polls `reader_engine_poll_events_json` and refreshes
   playback/sync/job snapshots every 200 ms while the reader is open; restores
   saved audio and text positions on open and persists positions periodically

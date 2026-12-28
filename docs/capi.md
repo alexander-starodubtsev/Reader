@@ -74,9 +74,13 @@ if (engine == NULL) {
 
 - `library_db_path` is required and holds the global library registry
   (`books` table: directory, title, author, text source, timestamps).
-- `model_path` is required before `reader_book_request_sync_range/around` can
-  succeed; with an empty path they return `0` and set the thread-local error to
-  `sync model path is not configured`.
+- `model_path` is required before explicit sync requests
+  (`reader_book_request_sync_at`, `reader_book_request_sync_around_audio`, and
+  the compatibility `reader_book_request_sync_range/around`) can succeed; with
+  an empty path they return `0` and set the thread-local error to
+  `sync model path is not configured`. Focus/progress/event calls still work
+  with an empty path (the orchestrator is attached, but focus setters are
+  no-ops and background processing stays disabled).
 - Book cache and text/audio/sync data live in `<bookDir>/.book_cache/meta.db`.
 - Logging is initialized automatically by `reader_engine_create` if the host
   has not initialized `Logging::Init()` already.
@@ -88,6 +92,7 @@ if (engine == NULL) {
 | Function | Behavior |
 | --- | --- |
 | `reader_engine_job_stats_json` | JSON `{"pending":n,"running":n,"workers":n,"activeBook":"..."}` |
+| `reader_engine_set_background_processing` | Enables/disables P2/P3 background sync for attached books; returns `1` (no-op when no model is configured). |
 | `reader_engine_poll_events_json` | Drains the engine event queue; JSON array of events. Returns `[]` when empty. |
 
 Event types:
@@ -97,7 +102,14 @@ Event types:
 {"seq":2,"type":"sync_map_changed","bookId":2}
 {"seq":3,"type":"position_changed","bookId":2}
 {"seq":4,"type":"playback_state","bookId":2,"playbackState":"playing"}
+{"seq":5,"type":"sync_progress","bookId":2,"progress":{"state":"working","coveredSeconds":30,"totalSeconds":120,"fraction":0.25,"complete":false,"pendingJobs":1}}
+{"seq":6,"type":"book_completed","bookId":2,"progress":{"state":"complete","coveredSeconds":120,"totalSeconds":120,"fraction":1,"complete":true,"pendingJobs":0}}
+{"seq":7,"type":"book_degraded","bookId":2,"progress":{"state":"degraded","coveredSeconds":60,"totalSeconds":120,"fraction":0.5,"complete":false,"pendingJobs":0}}
 ```
+
+`sync_progress`, `book_completed` and `book_degraded` carry a nested `progress`
+object with the same shape as `reader_book_sync_progress_json`; the C API maps
+orchestrator `anchor_map_updated` events too.
 
 The queue is bounded (currently 1024 events; oldest events are dropped first).
 
@@ -131,8 +143,8 @@ Book JSON:
 - `reader_book_open(engine, book_id)` opens a registered book.
 - `reader_book_open_dir(engine, book_dir, title, author)` registers the
   directory if needed and opens it. Null/empty title/author are allowed.
-- `reader_book_close(book)` closes the session, playback, sync pipeline and
-  book handle.
+- `reader_book_close(book)` detaches the book from the engine's sync
+  orchestrator, then closes playback, session and the book handle.
 - `reader_book_id(book)` returns the library id.
 
 `reader_book_info_json` returns:
@@ -230,18 +242,54 @@ Text/audio mapping:
   paragraph) to audio seconds, or `NaN` if no token/anchor exists.
 - `include_tentative != 0` includes unconfirmed anchors.
 
-### Synchronization pipeline
+### Synchronization (orchestrator-backed)
 
+The engine owns one `SyncOrchestrator` and a shared `TranscriberPool` for all
+open books. Focus-driven planning runs P0 (user-visible immediate), P1
+(playhead prefetch), P2 (current-book remainder) and P3 (other unfinished
+books) work according to the configured worker/transcriber limits. When
+`model_path` is empty, explicit sync intents fail with
+`sync model path is not configured` while progress/events remain available.
+
+Focus and intents:
+
+- `reader_book_set_focus_text(book, node_id, token_index, global_token_index,
+  char_offset)` reports text reading focus; cheap and non-blocking, returns `1`.
+- `reader_book_set_focus_audio(book, audio_seconds, playing, playback_rate)`
+  reports audio listening focus; cheap and non-blocking, returns `1`.
+- `reader_book_request_sync_at(book, node_id, token_index,
+  global_token_index, char_offset)` is the explicit "Synchronize"/"Recognize"
+  text destination request; returns `1`, or `0` when no sync model is configured.
+- `reader_book_request_sync_around_audio(book, audio_seconds)` is the explicit
+  seek/jump audio destination request; returns `1`, or `0` without a model.
+- `reader_book_cancel_sync(book)` cancels this book's pending/running work,
+  pauses its planning until the next focus/request/refresh, and returns the
+  number of cancelled chunks.
 - `reader_book_request_sync_range(book, start_seconds, end_seconds, priority)`
-  schedules alignment for a time range; returns a job id or `0`.
-- `reader_book_request_sync_around(book, center_seconds, chunks_behind,
-  chunks_ahead, priority)` schedules chunks around a playhead/destination.
-- `reader_book_cancel_sync(book)` cancels this book's sync jobs.
-- Priority values are clamped to `0..4` (0 = user-visible immediate, 1 =
-  near-playhead prefetch, 2 = current-book remainder, 3 = other opened books,
-  4 = maintenance).
+  and `reader_book_request_sync_around(book, center_seconds, chunks_behind,
+  chunks_ahead, priority)` remain as compatibility wrappers over
+  `request_sync_around_audio` (range uses its midpoint; `chunks_*`/`priority`
+  are ignored); each returns `1` when accepted, `0` on failure.
 
-Read-only snapshots:
+Saving text/audio positions and playback controls (`play`, `pause`,
+`toggle_play_pause`, `seek`, `stop`) automatically report focus to the
+orchestrator when a model is configured.
+
+Read-only progress and snapshots:
+
+- `reader_book_sync_progress_json(book)` returns:
+
+```json
+{
+  "state": "unavailable|idle|working|complete|degraded",
+  "coveredSeconds": 30.0,
+  "totalSeconds": 120.0,
+  "fraction": 0.25,
+  "complete": false,
+  "pendingJobs": 1
+}
+```
+
 
 - `reader_book_sync_snapshot_json(book, audio_seconds, include_tentative)`:
 
@@ -276,7 +324,8 @@ All controls return `1` on success and `0` if audio is unavailable or the call
 fails:
 
 - `reader_book_play`, `reader_book_pause`, `reader_book_toggle_play_pause`,
-  `reader_book_stop`, `reader_book_seek(book, seconds)`.
+  `reader_book_stop`, `reader_book_seek(book, seconds)`; these also report
+  audio focus to the sync orchestrator.
 - `reader_book_playback_json` returns:
 
 ```json
@@ -292,10 +341,12 @@ Playback speed control is not implemented yet.
 ### Persisted positions
 
 - `reader_book_save_text_position(book, node_id, token_index,
-  global_token_index, char_offset)` returns `1` on success.
+  global_token_index, char_offset)` returns `1` on success and reports text
+  focus to the sync orchestrator.
 - `reader_book_load_text_position_json(book)` returns
   `{"nodeId":n,"tokenIndex":n,"globalTokenIndex":n,"charOffset":n}` or `null`.
-- `reader_book_save_audio_position(book, seconds)` returns `1` on success.
+- `reader_book_save_audio_position(book, seconds)` returns `1` on success and
+  reports audio focus to the sync orchestrator.
 - `reader_book_load_audio_position(book)` returns seconds (`0` when none saved).
 
 Positions are stored in the book's `.book_cache/meta.db` and are restored when

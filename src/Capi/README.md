@@ -11,10 +11,12 @@ the engine via `dart:ffi` without C++ ABI coupling.
 ## Layout
 
 - `reader_capi.cpp`:
-  - `ReaderEngine`: library registry, `JobScheduler`, open books map, event
+  - `ReaderEngine`: library registry, `JobScheduler`, one engine-owned
+    `SyncOrchestrator` with a shared transcriber pool, open books map, event
     queue (bounded at 1024 events, oldest dropped).
-  - `ReaderBook`: `BookSession`, `SyncPipeline`, `NullAudioOutput`,
-    `PlaybackController`, event listener, saved library record.
+  - `ReaderBook`: `BookSession`, `NullAudioOutput`, `PlaybackController`, event
+    listener, saved library record; sync work is delegated to the engine's
+    orchestrator and detached on close.
   - JSON serializers using `JsonWriter.hpp` helpers (`quote`, `number`,
     `boolean`, names for node/anchor/coverage statuses).
   - Every exported function wraps its body in `guard()` which clears
@@ -48,17 +50,22 @@ the engine via `dart:ffi` without C++ ABI coupling.
 3. `reader_book_open(engine, id)` or `reader_book_open_dir(...)` creates a
    `BookSession`, prepares the store, attempts text import from the registered
    text source (warning-only), prepares audio metadata (warning-only), subscribes
-   session events, builds a per-book `SyncPipeline` with a Whisper factory, and
-   creates playback over `NullAudioOutput` when audio is available.
-4. Book functions read/import/search/sync/playback/save positions.
-5. `reader_book_close(book)` destroys playback, pipeline, session and unsubscribes.
-6. `reader_engine_destroy(engine)` closes remaining books then destroys the
-   scheduler/library.
+   session events, attaches the session to the orchestrator, and creates
+   playback over `NullAudioOutput` when audio is available.
+4. Book functions read/import/search/sync/playback/save positions; explicit
+   sync intents and persisted-position/playback focus updates go through the
+   orchestrator.
+5. `reader_book_close(book)` detaches the book from the orchestrator and
+   destroys playback, session and subscriptions.
+6. `reader_engine_destroy(engine)` shuts down the orchestrator, closes remaining
+   books, then destroys the scheduler/library.
 
 Events: session events (`text_imported`, `sync_map_changed`,
-`position_changed`) and playback state transitions (`playback_state`) are
-pushed into the engine queue with monotonically increasing `seq` and `bookId`;
-`reader_engine_poll_events_json()` drains and clears the queue.
+`position_changed`), playback state transitions (`playback_state`), and
+orchestrator events (`sync_progress`, `book_completed`, `book_degraded`, with a
+nested `progress` object) are pushed into the engine queue with monotonically
+increasing `seq` and `bookId`; `reader_engine_poll_events_json()` drains and
+clears the queue.
 
 ## Adding a C API function
 
@@ -76,12 +83,14 @@ pushed into the engine queue with monotonically increasing `seq` and `bookId`;
 
 ## Notes and current limits
 
-- Sync requests fail cleanly when `model_path` is empty.
+- Explicit sync requests fail cleanly when `model_path` is empty; focus and
+  progress/events still work, but background processing is disabled and focus
+  setters are no-ops.
 - Playback uses `NullAudioOutput` (silent clock); real platform audio adapters
   are not yet wired.
-- `reader_book_request_sync_*` use `SyncPipeline` directly; the orchestrator is
-  available in C++ (`reader_app`) but not yet exposed as engine-level CAPI
-  calls.
+- Sync CAPI calls are orchestrator-backed: `request_sync_at` /
+  `request_sync_around_audio` are the primary intents, and
+  `request_sync_range`/`request_sync_around` remain compatibility wrappers.
 - Node filter constants: `READER_NODES_ALL (-1)`, `READER_NODES_BLOCKS (-2)`.
 - Search `limit` is clamped to ≤ 500 in the implementation; see
   `docs/capi.md` for JSON shapes.

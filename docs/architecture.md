@@ -193,10 +193,12 @@ removing a registry entry does not touch book files.
 
 ### C API (`reader_capi`)
 
-`ReaderEngine` owns the library, scheduler, open-books map and bounded event
-queue (oldest dropped when full). `ReaderBook` owns a `BookSession`, a
-`SyncPipeline`, a `NullAudioOutput` and a `PlaybackController`, plus event
-subscription. Every exported function validates handles/arguments inside a
+`ReaderEngine` owns the library, scheduler, one `SyncOrchestrator` with a
+shared transcriber pool, open-books map and bounded event queue (oldest dropped
+when full). `ReaderBook` owns a `BookSession`, a `NullAudioOutput` and a
+`PlaybackController`, plus event subscription; sync intents/progress/events are
+delegated to the engine-owned orchestrator and books detach on close. Every
+exported function validates handles/arguments inside a
 `guard()` wrapper that clears/captures a thread-local error string, catches
 exceptions and returns `NULL`/`0`/`NaN` on failure. Strings returned as `char*`
 are heap allocated and released with `reader_free()`. JSON shapes and lifecycle
@@ -218,8 +220,9 @@ are documented in [capi.md](capi.md).
 
 ### Background synchronization
 
-1. Caller reports focus (`SyncOrchestrator::setFocus` or
-   `SyncPipeline::requestAround`).
+1. Caller reports focus (`SyncOrchestrator::setFocus`, through CAPI focus
+   setters/saved-position/playback hooks, or explicit `requestSyncAt`/
+   `requestSyncAroundAudio`).
 2. `JobScheduler` runs a P0/P1/P2 job on a worker.
 3. `SyncPipeline::processRange` splits the range into chunk indices:
    - skip chunks covered for the current algorithm version;

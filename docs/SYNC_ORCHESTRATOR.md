@@ -316,6 +316,8 @@ Additions needed for orchestration correctness:
 - Keep existing sync-map/coverage/book-info queries backed by `BookSession`/`SyncService`; existing CAPI functions can remain as compatibility wrappers over the orchestrator.
 - Flutter UI only needs: current book/position, `SyncProgress` indicator, per-book status on the shelf, and existing `SyncMap` snapshot/highlight updates.
 
+Implemented status: `ReaderEngine` owns one `SyncOrchestrator` + shared `TranscriberPool`; books attach on open and detach on close. Empty `model_path` keeps progress/events available, disables background processing, makes focus setters safe no-ops and fails explicit sync intents cleanly. `reader_book_cancel_sync` pauses per-book planning until the next focus/request/refresh. The Flutter reader polls `reader_book_sync_progress_json`, shows the syncing/degraded/complete state in the playback bar, reports focus automatically, and exposes a "Synchronize here" toolbar action.
+
 ## 10. Testing and benchmarks
 
 ### Unit / component tests
@@ -347,12 +349,12 @@ Additions needed for orchestration correctness:
 
 ## 11. Implementation slices
 
-1. **Types + pure planner** — `SyncOrchestrator` public types/header, `SyncPlanner` producing desired work from focus/coverage/anchor summary, unit tests (no audio/threads).
-2. **Orchestrator core + executor** — book registry, focus debounce, dispatcher over `JobScheduler`, shared `TranscriberPool`, per-book serial commit, progress/events, attach/detach/shutdown, restart replan.
-3. **Alignment/query optimizations** — sentence boundary index + binary-search helpers, sentence-snapped anchors, known-window/estimate prediction, cached snapshot invalidation, text/audio fingerprints in coverage.
-4. **Background & multi-book policy** — prefetch direction/rate, full-capacity saturation with headroom, automatic P3 other-book continuation + fairness, platform/idle gating.
-5. **CAPI/Flutter wiring** — orchestrator-backed intents/progress/events, compatibility wrappers for existing sync calls.
-6. **Verification** — integration/TSan tests, benchmarks for P0 latency/preemption/throughput/restart, docs update.
+1. **Types + pure planner** — done: `SyncOrchestrator` public types/header, `SyncPlanner` producing desired work from focus/coverage/anchor summary, unit tests (no audio/threads).
+2. **Orchestrator core + executor** — done: book registry, focus debounce, dispatcher over `JobScheduler`, shared `TranscriberPool`, per-book serial commit, progress/events, attach/detach/shutdown, restart replan.
+3. **Alignment/query optimizations** — done: sentence boundary index + binary-search helpers, sentence-snapped anchors, known-window/estimate prediction, cached snapshot invalidation, text/audio fingerprints in coverage.
+4. **Background & multi-book policy** — implemented: prefetch direction/rate, full-capacity saturation with headroom, automatic P3 other-book continuation + fairness, background-processing toggle; platform idle/mobile power gating still to do.
+5. **CAPI/Flutter wiring** — done: engine-owned orchestrator with shared transcriber pool, orchestrator-backed intents/progress/events (`sync_progress`, `book_completed`, `book_degraded`), compatibility wrappers for existing sync calls, automatic focus reporting from saved positions/playback, Flutter progress indicator and "Synchronize here" action.
+6. **Verification** — remaining: integration/TSan tests, benchmarks for P0 latency/preemption/throughput/restart (unit/component tests and docs are in place).
 
 ## 12. Open decisions
 

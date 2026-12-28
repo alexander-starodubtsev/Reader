@@ -306,24 +306,24 @@ Performance is a requirement, so every major milestone includes measurement befo
 
 ### Phase 3 — Background scheduler, multi-book, and sync service [In progress]
 
-Done: `JobScheduler` (priority, cancellation, dedupe, reserved capacity), `LibraryService`, `BookSession`, `TranscriberPool`, `SyncPipeline`, `PlaybackController` with `AudioOutput` abstraction; tests in `tests/App`; `reader_capi` C ABI with `tests/Capi` and Dart FFI bindings.
+Done: `JobScheduler` (priority, cancellation, dedupe, reserved capacity), `LibraryService`, `BookSession`, `TranscriberPool`, `SyncPipeline`, `PlaybackController` with `AudioOutput` abstraction; `SyncOrchestrator` (see `docs/SYNC_ORCHESTRATOR.md`: focus-driven P0/P1/P2/P3 planning, sentence-granular anchors with binary-search lookups, coarse-to-fine jumps, full-capacity background saturation, automatic library continuation, shared transcriber pool, per-book serialized commits, cancel/pause) wired through `reader_capi` and Flutter (progress/events, focus reporting, "Synchronize here", compatibility wrappers); tests in `tests/App`, `tests/Capi` and real-FFI/widget Flutter tests.
 
 Remaining:
-- `SyncOrchestrator` (see `docs/SYNC_ORCHESTRATOR.md`): focus-driven P0/P1/P2/P3 planning, sentence-granular anchors with binary-search lookups, coarse-to-fine jumps, full-capacity background saturation, automatic library continuation, shared transcriber pool, per-book serialized commits, mobile/background policy (single-book requests are exposed through CAPI today).
+- Mobile/platform idle gating for background sync (battery/charging policy; CAPI/Flutter currently expose a background-processing toggle).
 - Background import orchestration (audio prepare/scans, text import/index jobs).
 - Real platform `AudioOutput` implementations per OS (currently `NullAudioOutput`); playback speed control.
-- Tests: end-to-end priority/preemption with the pipeline, concurrent workers + TSan, multi-book resource sharing, service-level latency assertions.
+- Tests/benchmarks: end-to-end priority/preemption with the pipeline, concurrent workers + TSan, multi-book resource sharing, service-level latency/throughput/restart assertions.
 
 Exit: navigation does not wait on background work; current book work wins over other-book work; idle capacity is used across books; no lost/corrupt state under restarts.
 
 ### Phase 4 — Flutter application interface [G0/G1 base implemented]
 
-Status: `reader_ui/` implements the G0 shell (shelf, add/edit/remove, reader view with virtualized blocks, text import) and G1 base (sync sentence highlight, play/pause/stop/seek bar, tap-to-seek mapping, position persistence, polling events/job status, FTS5 search panel with jump-to-hit). Widget tests and a real FFI test pass. Linux/Android/iOS device builds and real audio output are still pending toolchain/platform work.
+Status: `reader_ui/` implements the G0 shell (shelf, add/edit/remove, reader view with virtualized blocks, text import) and G1 base (sync sentence highlight, play/pause/stop/seek bar, tap-to-seek mapping, position persistence, polling events/job status, FTS5 search panel with jump-to-hit, orchestrator-backed sync progress indicator and "Synchronize here" action). Widget tests and a real FFI test pass. Linux/Android/iOS device builds and real audio output are still pending toolchain/platform work.
 
 Vertical slice first (G0/G1), then grow without rewriting the core:
 
 - G0 shell: Flutter app (`reader_ui/`), library shelf backed by `LibraryService`, import flow, reader view with chapter/paragraph virtualization and theme/font controls; talks to C++ only through `reader_capi`.
-- G1 reading + playback: text rendering from `BookSession`, highlight current sentence from `SyncMap`, click text → seek audio and seek audio → follow text, play/pause/seek/rate, visible syncing indicator that refines silently; sync jobs requested on demand through `SyncPipeline`. Remaining: real audio output, playback rate, seek-audio → follow-text conformance glitches/refinement UX polish, font controls.
+- G1 reading + playback: text rendering from `BookSession`, highlight current sentence from `SyncMap`, click text → seek audio and seek audio → follow text, play/pause/seek/rate, visible syncing indicator that refines silently; sync jobs requested on demand through `SyncOrchestrator` (compatibility wrappers over `SyncPipeline` remain). Remaining: real audio output, playback rate, seek-audio → follow-text conformance glitches/refinement UX polish, font controls.
 - G2 navigation/search: debounced search panel with FTS5 snippets/paging, jump to hit in text and audio (P0 alignment at destination), chapters drawer, time left in chapter/book, keyboard/touch navigation.
 - G3 annotations/stats: bookmarks, highlights, notes, person/entity markers; reading sessions, books per year (text vs audio), hours per year, streak days, reading speed. Store per-book annotations/sessions and derive aggregates; time-left uses remaining tokens / measured reading speed or remaining audio / playback rate.
 - G4 mobile & polish: responsive phone/tablet/desktop layouts, touch gestures, background audio/playback notifications, settings (model path, language, CPU/background limits, mobile sync policy), packaging via Flutter (Android first, iOS next, desktop after).
