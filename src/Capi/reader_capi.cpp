@@ -253,6 +253,8 @@ struct ReaderEngine {
     std::string modelPath;
     std::string language;
     SyncPipeline::Config pipelineConfig;
+    bool gateBackgroundOnPower = false;
+    bool backgroundEnabled = true;
     std::unique_ptr<LibraryService> library;
     std::unique_ptr<JobScheduler> scheduler;
     std::unique_ptr<SyncOrchestrator> orchestrator;
@@ -557,6 +559,8 @@ ReaderEngine* reader_engine_create(const ReaderEngineConfig* config) {
         orchestratorConfig.sync = engine->pipelineConfig;
         orchestratorConfig.workerCount = workers;
         orchestratorConfig.maxTranscribers = static_cast<std::size_t>(maxTranscribers);
+        engine->gateBackgroundOnPower = config->gate_background_on_power != 0;
+        orchestratorConfig.gateBackgroundOnPower = engine->gateBackgroundOnPower;
         const std::string modelPath = engine->modelPath;
         auto factory = [modelPath]() -> std::unique_ptr<Transcriber> {
             if (modelPath.empty()) {
@@ -569,6 +573,7 @@ ReaderEngine* reader_engine_create(const ReaderEngineConfig* config) {
         if (engine->modelPath.empty()) {
             // No Whisper model: keep the orchestrator attached for progress,
             // but do not let focus/idle planning create failing jobs.
+            engine->backgroundEnabled = false;
             engine->orchestrator->setBackgroundProcessing(false);
         }
         ReaderEngine* rawEngine = engine.get();
@@ -608,8 +613,65 @@ int reader_engine_set_background_processing(ReaderEngine* engine, int32_t enable
         if (engine == nullptr || engine->orchestrator == nullptr) {
             throw std::runtime_error("engine is null");
         }
-        engine->orchestrator->setBackgroundProcessing(enabled != 0 && !engine->modelPath.empty());
+        const bool active = enabled != 0 && !engine->modelPath.empty();
+        engine->backgroundEnabled = active;
+        engine->orchestrator->setBackgroundProcessing(active);
         return 1;
+    });
+}
+
+int reader_engine_set_platform_power_state(ReaderEngine* engine, int32_t power_source,
+                                           int32_t idle, int32_t low_power_mode) {
+    return guard("reader_engine_set_platform_power_state", [&]() -> int {
+        if (engine == nullptr || engine->orchestrator == nullptr) {
+            throw std::runtime_error("engine is null");
+        }
+        PlatformPowerState state;
+        switch (power_source) {
+        case 0:
+            state.source = PowerSource::Unknown;
+            break;
+        case 1:
+            state.source = PowerSource::Battery;
+            break;
+        case 2:
+            state.source = PowerSource::Charging;
+            break;
+        default:
+            throw std::runtime_error("invalid power source");
+        }
+        state.idle = idle != 0;
+        state.lowPowerMode = low_power_mode != 0;
+        engine->orchestrator->setPlatformPowerState(state);
+        return 1;
+    });
+}
+
+char* reader_engine_power_state_json(ReaderEngine* engine) {
+    return guard("reader_engine_power_state_json", [&]() -> char* {
+        if (engine == nullptr || engine->orchestrator == nullptr) {
+            throw std::runtime_error("engine is null");
+        }
+        const PlatformPowerState state = engine->orchestrator->platformPowerState();
+        const char* source = "unknown";
+        if (state.source == PowerSource::Battery) {
+            source = "battery";
+        } else if (state.source == PowerSource::Charging) {
+            source = "charging";
+        }
+        std::string out = "{";
+        out += "\"powerSource\":";
+        out += capi_json::quote(source);
+        out += ",\"idle\":" + std::string(capi_json::boolean(state.idle));
+        out += ",\"lowPowerMode\":" + std::string(capi_json::boolean(state.lowPowerMode));
+        out += ",\"gateBackgroundOnPower\":" +
+               std::string(capi_json::boolean(engine->gateBackgroundOnPower));
+        out += ",\"backgroundProcessing\":" +
+               std::string(capi_json::boolean(engine->backgroundEnabled));
+        out += ",\"backgroundActive\":" +
+               std::string(capi_json::boolean(engine->orchestrator->backgroundProcessingActive()));
+        out += "}";
+        return copyString(out);
     });
 }
 

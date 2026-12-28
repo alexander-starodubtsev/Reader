@@ -71,6 +71,9 @@ typedef struct ReaderEngineConfig {
     int32_t worker_count;
     int32_t max_transcribers;
     double chunk_seconds;
+    /// Gate P2/P3 background sync on platform power state (mobile battery
+    /// policy). 0 keeps background work independent of power state.
+    int32_t gate_background_on_power;
 } ReaderEngineConfig;
 
 /// Returns READER_CAPI_ABI_VERSION of the loaded library.
@@ -105,6 +108,26 @@ READER_CAPI_EXPORT char* reader_engine_job_stats_json(ReaderEngine* engine);
  */
 READER_CAPI_EXPORT int reader_engine_set_background_processing(ReaderEngine* engine,
                                                                int32_t enabled);
+
+/**
+ * @brief Reports platform power/idle state for background sync gating.
+ *
+ * Only takes effect when gate_background_on_power was set on the engine config.
+ * On battery, P2/P3 background sync runs only while `idle` is non-zero; low-power
+ * mode disables it. P0/P1 focus work is never gated.
+ * `power_source`: 0 = unknown, 1 = battery, 2 = charging.
+ * @return 1 on success, 0 on failure.
+ */
+READER_CAPI_EXPORT int reader_engine_set_platform_power_state(ReaderEngine* engine,
+                                                              int32_t power_source, int32_t idle,
+                                                              int32_t low_power_mode);
+
+/**
+ * @brief JSON: {"powerSource":"unknown|battery|charging","idle":bool,
+ * "lowPowerMode":bool,"gateBackgroundOnPower":bool,
+ * "backgroundProcessing":bool,"backgroundActive":bool}.
+ */
+READER_CAPI_EXPORT char* reader_engine_power_state_json(ReaderEngine* engine);
 
 /**
  * @brief Drains queued events.

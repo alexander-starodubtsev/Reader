@@ -262,6 +262,39 @@ TEST_F(ReaderCapiTest, SyncProgressAndFocusApisAreOrchestratorBacked) {
     reader_engine_destroy(engine);
 }
 
+TEST_F(ReaderCapiTest, PlatformPowerStateIsReportedAndGatesBackground) {
+    ReaderEngineConfig config{};
+    config.library_db_path = libraryDb.string().c_str();
+    config.worker_count = 1;
+    config.max_transcribers = 1;
+    config.chunk_seconds = 30.0;
+    config.gate_background_on_power = 1;
+    ReaderEngine* engine = reader_engine_create(&config);
+    ASSERT_NE(engine, nullptr) << reader_last_error();
+
+    std::string power = take(reader_engine_power_state_json(engine));
+    EXPECT_NE(power.find("\"powerSource\":\"unknown\""), std::string::npos) << power;
+    EXPECT_NE(power.find("\"gateBackgroundOnPower\":true"), std::string::npos) << power;
+    // No model configured: background processing is disabled.
+    EXPECT_NE(power.find("\"backgroundProcessing\":false"), std::string::npos) << power;
+    EXPECT_NE(power.find("\"backgroundActive\":false"), std::string::npos) << power;
+
+    EXPECT_EQ(reader_engine_set_platform_power_state(engine, 1, 0, 0), 1);
+    power = take(reader_engine_power_state_json(engine));
+    EXPECT_NE(power.find("\"powerSource\":\"battery\""), std::string::npos) << power;
+    EXPECT_NE(power.find("\"idle\":false"), std::string::npos) << power;
+
+    EXPECT_EQ(reader_engine_set_platform_power_state(engine, 2, 0, 1), 1);
+    power = take(reader_engine_power_state_json(engine));
+    EXPECT_NE(power.find("\"powerSource\":\"charging\""), std::string::npos) << power;
+    EXPECT_NE(power.find("\"lowPowerMode\":true"), std::string::npos) << power;
+
+    EXPECT_EQ(reader_engine_set_platform_power_state(engine, 9, 0, 0), 0);
+    EXPECT_NE(std::string(reader_last_error()).find("power source"), std::string::npos);
+
+    reader_engine_destroy(engine);
+}
+
 TEST_F(ReaderCapiTest, PlaybackStateAndEventsWorkHeadlessly) {
     ReaderEngine* engine = makeEngine();
     ASSERT_NE(engine, nullptr) << reader_last_error();
