@@ -10,6 +10,7 @@ add_library(reader_core STATIC
     ../Sync/SyncStore.cpp
     ../Sync/Aligner.cpp
     ../Sync/SyncService.cpp
+    ../Sync/SentenceIndex.cpp
 )
 
 target_include_directories(reader_core
