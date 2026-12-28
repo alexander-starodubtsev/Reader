@@ -105,6 +105,7 @@ struct SyncOrchestrator::Impl : std::enable_shared_from_this<SyncOrchestrator::I
         SentenceIndex sentenceIndex;
         std::map<int64_t, InFlight> inflight;
         bool detached = false;
+        bool paused = false;
         int active = 0;
         int sessionListenerId = 0;
         SyncProgress lastEmitted;
@@ -377,7 +378,7 @@ struct SyncOrchestrator::Impl : std::enable_shared_from_this<SyncOrchestrator::I
         std::map<BookId, CoverageView> coverageViews;
         std::map<BookId, int64_t> chunkCounts;
         for (auto& [id, state] : books) {
-            if (!isAvailable(*state)) {
+            if (!isAvailable(*state) || state->paused) {
                 continue;
             }
             const double duration = bookDuration(*state);
@@ -677,6 +678,7 @@ void SyncOrchestrator::refreshBook(const BookId& book) {
         if (it == impl_->books.end()) {
             return;
         }
+        it->second->paused = false;
         impl_->refreshBookLocked(*it->second);
         if (!impl_->shuttingDown) {
             impl_->replanLocked(events);
@@ -715,10 +717,13 @@ void SyncOrchestrator::setFocus(const Focus& focus) {
                 }
             }
         }
-        impl_->focus = normalized;
-        if (!normalized.book.empty() && impl_->books.contains(normalized.book)) {
-            impl_->scheduler.setActiveBook(normalized.book);
+        if (!normalized.book.empty()) {
+            if (auto it = impl_->books.find(normalized.book); it != impl_->books.end()) {
+                it->second->paused = false;
+                impl_->scheduler.setActiveBook(normalized.book);
+            }
         }
+        impl_->focus = normalized;
         if (!impl_->shuttingDown) {
             impl_->replanLocked(events);
         }
@@ -753,6 +758,20 @@ void SyncOrchestrator::requestSyncAroundAudio(const BookId& book, double audioSe
     focus.mode = ReadingMode::Audio;
     focus.audioSeconds = audioSeconds;
     setFocus(focus);
+}
+
+std::size_t SyncOrchestrator::cancelBook(const BookId& book) {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    auto it = impl_->books.find(book);
+    if (it == impl_->books.end()) {
+        return 0;
+    }
+    auto& state = *it->second;
+    state.paused = true;
+    const std::size_t cancelled = state.inflight.size();
+    impl_->cancelBookLocked(book);
+    state.inflight.clear();
+    return cancelled;
 }
 
 SyncProgress SyncOrchestrator::progress(const BookId& book) const {

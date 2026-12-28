@@ -133,6 +133,10 @@ class SyncOrchestrator {
     void requestSyncAt(const BookId& book, const TextPosition& position);
     void requestSyncAroundAudio(const BookId& book, double audioSeconds);
 
+    /// Cancels pending/running work for one book and pauses its planning until
+    /// the next focus/request/refresh. Returns the number of cancelled chunks.
+    std::size_t cancelBook(const BookId& book);
+
     // ---- Status ---------------------------------------------------------
 
     SyncProgress progress(const BookId& book) const;

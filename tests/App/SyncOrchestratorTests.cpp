@@ -262,6 +262,39 @@ TEST_F(SyncOrchestratorTest, OtherBooksRunAfterFocusedBookCompletes) {
     orchestrator.shutdown();
 }
 
+TEST_F(SyncOrchestratorTest, CancelBookPausesPlanningUntilNextFocus) {
+    const auto dir = makeBook("book-cancel", 30.0);
+    auto& session = *sessions.back();
+    const auto words = wordList(80);
+    ASSERT_TRUE(session.importText(joinWords(words, 0, 80), "txt", "book.txt").imported);
+    auto state = std::make_shared<FakeState>();
+    state->responder = [words](double start) {
+        const auto chunk = static_cast<size_t>(std::llround(start / 3.0));
+        return transcriptFromWords(words, chunk * 6, 6, start);
+    };
+
+    JobScheduler scheduler(1);
+    OrchestratorConfig cfg;
+    cfg.sync = baseSyncConfig();
+    SyncOrchestrator orchestrator(scheduler, cfg, makeFactory(state, "cancel"));
+    orchestrator.attachBook(dir.string(), session);
+
+    Focus focus;
+    focus.book = dir.string();
+    focus.mode = ReadingMode::Audio;
+    focus.audioSeconds = 0.0;
+    orchestrator.setFocus(focus);
+
+    EXPECT_GE(orchestrator.cancelBook(dir.string()), 1U);
+    scheduler.waitIdle();
+    EXPECT_FALSE(orchestrator.progress(dir.string()).complete);
+
+    orchestrator.setFocus(focus);
+    scheduler.waitIdle();
+    EXPECT_TRUE(orchestrator.progress(dir.string()).complete);
+    orchestrator.shutdown();
+}
+
 TEST_F(SyncOrchestratorTest, FailedChunkRetriesAreBoundedAndReportDegraded) {
     const auto dir = makeBook("book-fail", 3.0);
     auto& session = *sessions.back();
