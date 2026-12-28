@@ -50,6 +50,30 @@ automatic text/language detection.
 The Flutter UI lives in `reader_ui/`. See `docs/flutter-ui.md` for its setup and
 tests.
 
+## Documentation
+
+- [Documentation index](docs/README.md)
+- [Architecture overview](docs/architecture.md)
+- [Development guide](docs/DEVELOPMENT.md)
+- [C++ API reference](docs/api-reference.md) and [usage guide](docs/usage.md)
+- [C ABI reference](docs/capi.md) and [Flutter UI guide](docs/flutter-ui.md)
+- [Database schema](docs/database-schema.md)
+- Module guides: [sources](src/README.md), [Audio](src/Audio/README.md),
+  [Storage](src/Storage/README.md), [Text](src/Text/README.md),
+  [Sync](src/Sync/README.md), [App](src/App/README.md),
+  [C API implementation](src/Capi/README.md),
+  [public headers](include/README.md), [tests](tests/README.md)
+
+Generate Doxygen HTML API documentation with:
+
+```bash
+just doc
+# output: build/docs/html/index.html
+```
+
+See [docs/doxygen.md](docs/doxygen.md) for configuration and comment
+conventions.
+
 ## Requirements
 
 - CMake >= 4.0
