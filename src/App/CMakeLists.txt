@@ -3,6 +3,7 @@ add_library(reader_app STATIC
     JobScheduler.cpp
     LibraryService.cpp
     PlaybackController.cpp
+    SyncOrchestrator.cpp
     SyncPipeline.cpp
     Transcriber.cpp
 )

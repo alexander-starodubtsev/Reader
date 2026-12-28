@@ -3,6 +3,7 @@ add_executable(AppTests
     JobSchedulerTests.cpp
     LibraryServiceTests.cpp
     PlaybackControllerTests.cpp
+    SyncOrchestratorTests.cpp
     SyncPipelineTests.cpp
 )
 
