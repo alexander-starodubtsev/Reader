@@ -131,6 +131,9 @@ class CoverageStore {
     std::vector<std::pair<double, double>>
     missingRanges(double durationSeconds, double chunkSeconds, int algorithmVersion = 1) const;
 
+    /// Removes all coverage records (e.g. after a text/audio content change).
+    void clear();
+
     /// Processing-state checkpoint helpers.
     std::string state(const std::string& key) const;
     void setState(const std::string& key, const std::string& value);

@@ -437,6 +437,11 @@ std::vector<std::pair<double, double>> CoverageStore::missingRanges(double durat
     return missing;
 }
 
+void CoverageStore::clear() {
+    auto lock = store_->lock();
+    store_->db() << "DELETE FROM coverage;";
+}
+
 std::string CoverageStore::state(const std::string& key) const {
     auto lock = store_->lock();
     std::string value;
