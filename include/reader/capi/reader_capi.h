@@ -100,11 +100,20 @@ READER_CAPI_EXPORT void reader_engine_destroy(ReaderEngine* engine);
 READER_CAPI_EXPORT char* reader_engine_job_stats_json(ReaderEngine* engine);
 
 /**
+ * @brief Enables/disables background (P2/P3) sync processing for attached books.
+ * @return 1 on success, 0 on failure.
+ */
+READER_CAPI_EXPORT int reader_engine_set_background_processing(ReaderEngine* engine,
+                                                               int32_t enabled);
+
+/**
  * @brief Drains queued events.
  *
  * JSON array of events:
- * {"seq":n,"type":"text_imported|sync_map_changed|position_changed|playback_state",
- *  "bookId":n,"playbackState":"..." (only for playback_state)}.
+ * {"seq":n,"type":"text_imported|sync_map_changed|position_changed|playback_state|
+ *  sync_progress|book_completed|book_degraded",
+ *  "bookId":n,"playbackState":"..." (only for playback_state),
+ *  "progress":{...} (only for sync_progress/book_completed/book_degraded)}.
  */
 READER_CAPI_EXPORT char* reader_engine_poll_events_json(ReaderEngine* engine);
 
@@ -221,19 +230,69 @@ READER_CAPI_EXPORT double reader_book_audio_time_for_text_offset(ReaderBook* boo
                                                                  int32_t include_tentative);
 
 // ---------------------------------------------------------------------------
-// Synchronization pipeline
+// Synchronization orchestrator (focus-driven, multi-book)
 // ---------------------------------------------------------------------------
 
-/// Schedules sync for [start_seconds, end_seconds). Returns job id or 0.
+/**
+ * @brief Coarse synchronization progress for this book.
+ *
+ * JSON: {"state":"unavailable|idle|working|complete|degraded",
+ *        "coveredSeconds":d,"totalSeconds":d,"fraction":d,
+ *        "complete":b,"pendingJobs":n}.
+ */
+READER_CAPI_EXPORT char* reader_book_sync_progress_json(ReaderBook* book);
+
+/**
+ * @brief Reports the current text reading focus (cheap, non-blocking).
+ *
+ * Schedules P0/P1 work around the position when a model is configured.
+ * Returns 1 on success.
+ */
+READER_CAPI_EXPORT int reader_book_set_focus_text(ReaderBook* book, int64_t node_id,
+                                                  int32_t token_index, int64_t global_token_index,
+                                                  int64_t char_offset);
+
+/**
+ * @brief Reports the current audio listening focus (cheap, non-blocking).
+ *
+ * `playing` and `playback_rate` describe current playback intent. Returns 1
+ * on success.
+ */
+READER_CAPI_EXPORT int reader_book_set_focus_audio(ReaderBook* book, double audio_seconds,
+                                                   int32_t playing, double playback_rate);
+
+/**
+ * @brief Explicit text destination request ("Synchronize"/"Recognize").
+ *
+ * Prioritizes alignment around the given text position immediately. Returns 1
+ * on success; fails when no sync model is configured.
+ */
+READER_CAPI_EXPORT int reader_book_request_sync_at(ReaderBook* book, int64_t node_id,
+                                                   int32_t token_index, int64_t global_token_index,
+                                                   int64_t char_offset);
+
+/**
+ * @brief Explicit audio destination request (seek/jump). Returns 1 on success.
+ *
+ * Fails when no sync model is configured.
+ */
+READER_CAPI_EXPORT int reader_book_request_sync_around_audio(ReaderBook* book,
+                                                             double audio_seconds);
+
+/// Compatibility wrapper: prioritizes audio around the range's midpoint.
+/// Returns 1 when accepted, 0 on failure. Prefer request_sync_around_audio.
 READER_CAPI_EXPORT uint64_t reader_book_request_sync_range(ReaderBook* book, double start_seconds,
                                                            double end_seconds, int32_t priority);
 
-/// Schedules chunks around a playhead. Returns job id or 0.
+/// Compatibility wrapper: prioritizes audio around a playhead.
+/// Returns 1 when accepted, 0 on failure. `chunks_behind`, `chunks_ahead` and
+/// `priority` are kept for ABI compatibility; the orchestrator plans windows.
 READER_CAPI_EXPORT uint64_t reader_book_request_sync_around(ReaderBook* book, double center_seconds,
                                                             int32_t chunks_behind,
                                                             int32_t chunks_ahead, int32_t priority);
 
-/// Cancels all sync jobs for this book. Returns number of affected jobs.
+/// Cancels this book's pending/running sync work and pauses its planning until
+/// the next focus/request/refresh. Returns number of cancelled chunks.
 READER_CAPI_EXPORT uint64_t reader_book_cancel_sync(ReaderBook* book);
 
 /**
@@ -261,6 +320,7 @@ READER_CAPI_EXPORT char* reader_book_coverage_json(ReaderBook* book);
 // ---------------------------------------------------------------------------
 
 /// Playback controls. Each returns 1 on success, 0 if audio is unavailable.
+/// They also report the new audio focus to the sync orchestrator.
 READER_CAPI_EXPORT int reader_book_play(ReaderBook* book);
 READER_CAPI_EXPORT int reader_book_pause(ReaderBook* book);
 READER_CAPI_EXPORT int reader_book_toggle_play_pause(ReaderBook* book);
@@ -275,7 +335,7 @@ READER_CAPI_EXPORT char* reader_book_playback_json(ReaderBook* book);
 // Persisted positions
 // ---------------------------------------------------------------------------
 
-/// Saves the reading position. Returns 1 on success.
+/// Saves the reading position and reports text focus. Returns 1 on success.
 READER_CAPI_EXPORT int reader_book_save_text_position(ReaderBook* book, int64_t node_id,
                                                       int32_t token_index,
                                                       int64_t global_token_index,
@@ -284,7 +344,7 @@ READER_CAPI_EXPORT int reader_book_save_text_position(ReaderBook* book, int64_t 
 /// Returns saved text position JSON or "null".
 READER_CAPI_EXPORT char* reader_book_load_text_position_json(ReaderBook* book);
 
-/// Saves the listening position (seconds). Returns 1 on success.
+/// Saves the listening position (seconds) and reports audio focus. Returns 1.
 READER_CAPI_EXPORT int reader_book_save_audio_position(ReaderBook* book, double seconds);
 
 /// Returns the saved listening position in seconds (0 if none).

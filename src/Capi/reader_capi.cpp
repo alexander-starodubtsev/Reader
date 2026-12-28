@@ -5,6 +5,7 @@
 #include "reader/App/JobScheduler.hpp"
 #include "reader/App/LibraryService.hpp"
 #include "reader/App/PlaybackController.hpp"
+#include "reader/App/SyncOrchestrator.hpp"
 #include "reader/App/SyncPipeline.hpp"
 #include "reader/App/Transcriber.hpp"
 #include "reader/Logging/logging.hpp"
@@ -82,6 +83,35 @@ void ensureLogging() {
     }
 }
 
+const char* syncStateName(SyncState state) {
+    switch (state) {
+    case SyncState::Unavailable:
+        return "unavailable";
+    case SyncState::Idle:
+        return "idle";
+    case SyncState::Working:
+        return "working";
+    case SyncState::Complete:
+        return "complete";
+    case SyncState::Degraded:
+        return "degraded";
+    }
+    return "unavailable";
+}
+
+std::string syncProgressJson(const SyncProgress& progress) {
+    std::string out = "{";
+    out += "\"state\":";
+    out += capi_json::quote(syncStateName(progress.state));
+    out += ",\"coveredSeconds\":" + capi_json::number(progress.coveredSeconds);
+    out += ",\"totalSeconds\":" + capi_json::number(progress.totalSeconds);
+    out += ",\"fraction\":" + capi_json::number(progress.fraction);
+    out += ",\"complete\":" + std::string(capi_json::boolean(progress.complete));
+    out += ",\"pendingJobs\":" + std::to_string(progress.pendingJobs);
+    out += "}";
+    return out;
+}
+
 const char* playbackStateName(PlaybackState state) {
     switch (state) {
     case PlaybackState::Stopped:
@@ -95,8 +125,6 @@ const char* playbackStateName(PlaybackState state) {
     }
     return "stopped";
 }
-
-JobPriority toPriority(int32_t value) { return static_cast<JobPriority>(std::clamp(value, 0, 4)); }
 
 std::string positionJson(const TextPosition& position) {
     std::string out = "{";
@@ -168,6 +196,7 @@ struct ReaderEvent {
     int type = 0;
     int64_t bookId = 0;
     std::string playbackState;
+    std::string progressJson;
 };
 
 enum EventType : uint8_t {
@@ -175,6 +204,10 @@ enum EventType : uint8_t {
     EventSyncMapChanged = 1,
     EventPositionChanged = 2,
     EventPlaybackState = 3,
+    EventSyncProgress = 4,
+    EventBookCompleted = 5,
+    EventBookDegraded = 6,
+    EventAnchorMapUpdated = 7,
 };
 
 const char* eventTypeName(int type) {
@@ -187,6 +220,14 @@ const char* eventTypeName(int type) {
         return "position_changed";
     case EventPlaybackState:
         return "playback_state";
+    case EventSyncProgress:
+        return "sync_progress";
+    case EventBookCompleted:
+        return "book_completed";
+    case EventBookDegraded:
+        return "book_degraded";
+    case EventAnchorMapUpdated:
+        return "anchor_map_updated";
     default:
         return "unknown";
     }
@@ -201,23 +242,11 @@ struct ReaderBook {
     int64_t bookId = 0;
     LibraryBook record;
     std::unique_ptr<BookSession> session;
-    std::unique_ptr<SyncPipeline> pipeline;
     std::unique_ptr<NullAudioOutput> output;
     std::unique_ptr<PlaybackController> playback;
     int listenerId = 0;
 
-    ~ReaderBook() {
-        if (playback) {
-            playback->setListener(nullptr);
-        }
-        if (session && listenerId != 0) {
-            session->unsubscribe(listenerId);
-        }
-        playback.reset();
-        output.reset();
-        pipeline.reset();
-        session.reset();
-    }
+    ~ReaderBook();
 };
 
 struct ReaderEngine {
@@ -226,9 +255,12 @@ struct ReaderEngine {
     SyncPipeline::Config pipelineConfig;
     std::unique_ptr<LibraryService> library;
     std::unique_ptr<JobScheduler> scheduler;
+    std::unique_ptr<SyncOrchestrator> orchestrator;
+    int orchestratorListenerId = 0;
 
     std::mutex mutex;
     std::map<ReaderBook*, std::unique_ptr<ReaderBook>> books;
+    std::map<std::string, int64_t> bookDirIds;
     std::deque<ReaderEvent> events;
     uint64_t eventSeq = 0;
 
@@ -239,11 +271,43 @@ struct ReaderEngine {
         {
             std::lock_guard<std::mutex> lock(mutex);
             victims.swap(books);
+            bookDirIds.clear();
         }
-        // Destroy pipelines/playback before the scheduler and library.
+        if (orchestrator) {
+            orchestrator->shutdown();
+            if (orchestratorListenerId != 0) {
+                orchestrator->unsubscribe(orchestratorListenerId);
+                orchestratorListenerId = 0;
+            }
+        }
+        // Detach/close books while the orchestrator and scheduler still exist.
         victims.clear();
+        orchestrator.reset();
+        scheduler.reset();
+        library.reset();
     }
 };
+
+ReaderBook::~ReaderBook() {
+    if (playback) {
+        playback->setListener(nullptr);
+    }
+    if (session && listenerId != 0) {
+        session->unsubscribe(listenerId);
+    }
+    const std::string dir = session ? session->bookDir() : std::string();
+    if (engine != nullptr && engine->orchestrator != nullptr && !dir.empty()) {
+        engine->orchestrator->detachBook(dir);
+        std::lock_guard<std::mutex> lock(engine->mutex);
+        if (auto it = engine->bookDirIds.find(dir);
+            it != engine->bookDirIds.end() && it->second == bookId) {
+            engine->bookDirIds.erase(it);
+        }
+    }
+    playback.reset();
+    output.reset();
+    session.reset();
+}
 
 namespace {
 
@@ -257,6 +321,43 @@ void pushEvent(ReaderEngine* engine, int type, int64_t bookId, std::string playb
     event.type = type;
     event.bookId = bookId;
     event.playbackState = std::move(playbackState);
+    engine->events.push_back(std::move(event));
+    while (engine->events.size() > ReaderEngine::kMaxQueuedEvents) {
+        engine->events.pop_front();
+    }
+}
+
+void pushOrchestratorEvent(ReaderEngine* engine, const OrchestratorEvent& orchestratorEvent) {
+    if (engine == nullptr) {
+        return;
+    }
+    int type = EventSyncProgress;
+    switch (orchestratorEvent.type) {
+    case OrchestratorEvent::Type::Progress:
+        type = EventSyncProgress;
+        break;
+    case OrchestratorEvent::Type::BookCompleted:
+        type = EventBookCompleted;
+        break;
+    case OrchestratorEvent::Type::BookDegraded:
+        type = EventBookDegraded;
+        break;
+    case OrchestratorEvent::Type::AnchorMapUpdated:
+        type = EventAnchorMapUpdated;
+        break;
+    }
+    std::lock_guard<std::mutex> lock(engine->mutex);
+    const auto bookIt = engine->bookDirIds.find(orchestratorEvent.book);
+    if (bookIt == engine->bookDirIds.end()) {
+        return;
+    }
+    ReaderEvent event;
+    event.seq = ++engine->eventSeq;
+    event.type = type;
+    event.bookId = bookIt->second;
+    if (type == EventSyncProgress || type == EventBookCompleted || type == EventBookDegraded) {
+        event.progressJson = syncProgressJson(orchestratorEvent.progress);
+    }
     engine->events.push_back(std::move(event));
     while (engine->events.size() > ReaderEngine::kMaxQueuedEvents) {
         engine->events.pop_front();
@@ -303,13 +404,6 @@ std::unique_ptr<ReaderBook> openBookLocked(ReaderEngine* engine, const LibraryBo
         pushEvent(engine, type, bookId, {});
     });
 
-    const std::string modelPath = engine->modelPath;
-    auto factory = [modelPath]() -> std::unique_ptr<Transcriber> {
-        return makeWhisperTranscriber(modelPath);
-    };
-    book->pipeline = std::make_unique<SyncPipeline>(*engine->scheduler, *book->session,
-                                                    engine->pipelineConfig, std::move(factory));
-
     auto* audio = book->session->audio();
     const double duration = book->session->audioDuration();
     if (audio != nullptr && duration > 0.0) {
@@ -331,11 +425,47 @@ std::unique_ptr<ReaderBook> openBookLocked(ReaderEngine* engine, const LibraryBo
 
 ReaderBook* registerBook(ReaderEngine* engine, std::unique_ptr<ReaderBook> book) {
     ReaderBook* raw = book.get();
+    const std::string bookDir = raw->session->bookDir();
     {
         std::lock_guard<std::mutex> lock(engine->mutex);
         engine->books.emplace(raw, std::move(book));
+        engine->bookDirIds[bookDir] = raw->bookId;
+    }
+    if (engine->orchestrator) {
+        engine->orchestrator->attachBook(bookDir, *raw->session);
     }
     return raw;
+}
+
+void reportTextFocus(ReaderBook* book, const TextPosition& position) {
+    if (book == nullptr || book->engine == nullptr || book->session == nullptr ||
+        book->engine->orchestrator == nullptr || book->engine->modelPath.empty()) {
+        return;
+    }
+    Focus focus;
+    focus.book = book->session->bookDir();
+    focus.mode = ReadingMode::Text;
+    focus.textPosition = position;
+    if (book->playback) {
+        focus.playing = book->playback->isPlaying();
+        focus.audioSeconds = book->playback->position();
+    }
+    book->engine->orchestrator->setFocus(focus);
+}
+
+void reportAudioFocus(ReaderBook* book, double seconds) {
+    if (book == nullptr || book->engine == nullptr || book->session == nullptr ||
+        book->engine->orchestrator == nullptr || book->engine->modelPath.empty()) {
+        return;
+    }
+    Focus focus;
+    focus.book = book->session->bookDir();
+    focus.mode = ReadingMode::Audio;
+    focus.audioSeconds = std::isfinite(seconds) ? std::max(0.0, seconds) : 0.0;
+    if (book->playback) {
+        focus.playing = book->playback->isPlaying();
+    }
+    book->engine->orchestrator->setFocus(focus);
 }
 
 std::string sentenceSnapshotJson(BookSession& session, const TextPosition& position) {
@@ -422,6 +552,30 @@ ReaderEngine* reader_engine_create(const ReaderEngineConfig* config) {
         engine->library = std::make_unique<LibraryService>(dbPath);
         engine->library->prepare();
         engine->scheduler = std::make_unique<JobScheduler>(workers);
+
+        OrchestratorConfig orchestratorConfig;
+        orchestratorConfig.sync = engine->pipelineConfig;
+        orchestratorConfig.workerCount = workers;
+        orchestratorConfig.maxTranscribers = static_cast<std::size_t>(maxTranscribers);
+        const std::string modelPath = engine->modelPath;
+        auto factory = [modelPath]() -> std::unique_ptr<Transcriber> {
+            if (modelPath.empty()) {
+                throw std::runtime_error("sync model path is not configured");
+            }
+            return makeWhisperTranscriber(modelPath);
+        };
+        engine->orchestrator = std::make_unique<SyncOrchestrator>(
+            *engine->scheduler, orchestratorConfig, std::move(factory));
+        if (engine->modelPath.empty()) {
+            // No Whisper model: keep the orchestrator attached for progress,
+            // but do not let focus/idle planning create failing jobs.
+            engine->orchestrator->setBackgroundProcessing(false);
+        }
+        ReaderEngine* rawEngine = engine.get();
+        engine->orchestratorListenerId =
+            engine->orchestrator->subscribe([rawEngine](const OrchestratorEvent& event) {
+                pushOrchestratorEvent(rawEngine, event);
+            });
         return engine.release();
     });
 }
@@ -449,6 +603,16 @@ char* reader_engine_job_stats_json(ReaderEngine* engine) {
     });
 }
 
+int reader_engine_set_background_processing(ReaderEngine* engine, int32_t enabled) {
+    return guard("reader_engine_set_background_processing", [&]() -> int {
+        if (engine == nullptr || engine->orchestrator == nullptr) {
+            throw std::runtime_error("engine is null");
+        }
+        engine->orchestrator->setBackgroundProcessing(enabled != 0 && !engine->modelPath.empty());
+        return 1;
+    });
+}
+
 char* reader_engine_poll_events_json(ReaderEngine* engine) {
     return guard("reader_engine_poll_events_json", [&]() -> char* {
         if (engine == nullptr) {
@@ -472,6 +636,9 @@ char* reader_engine_poll_events_json(ReaderEngine* engine) {
             out += ",\"bookId\":" + std::to_string(event.bookId);
             if (event.type == EventPlaybackState) {
                 out += ",\"playbackState\":" + capi_json::quote(event.playbackState);
+            }
+            if (!event.progressJson.empty()) {
+                out += ",\"progress\":" + event.progressJson;
             }
             out += "}";
         }
@@ -828,40 +995,149 @@ double reader_book_audio_time_for_text_offset(ReaderBook* book, int64_t display_
     });
 }
 
-uint64_t reader_book_request_sync_range(ReaderBook* book, double start_seconds, double end_seconds,
-                                        int32_t priority) {
-    return guard("reader_book_request_sync_range", [&]() -> uint64_t {
-        if (book == nullptr || !book->session || !book->pipeline) {
+char* reader_book_sync_progress_json(ReaderBook* book) {
+    return guard("reader_book_sync_progress_json", [&]() -> char* {
+        if (book == nullptr || !book->session || book->engine == nullptr ||
+            book->engine->orchestrator == nullptr) {
+            throw std::runtime_error("book is null");
+        }
+        const SyncProgress progress =
+            book->engine->orchestrator->progress(book->session->bookDir());
+        return copyString(syncProgressJson(progress));
+    });
+}
+
+int reader_book_set_focus_text(ReaderBook* book, int64_t node_id, int32_t token_index,
+                               int64_t global_token_index, int64_t char_offset) {
+    return guard("reader_book_set_focus_text", [&]() -> int {
+        if (book == nullptr || !book->session) {
+            throw std::runtime_error("book is null");
+        }
+        TextPosition position;
+        position.nodeId = node_id;
+        position.tokenIndex = token_index;
+        position.globalTokenIndex = global_token_index;
+        position.charOffset = static_cast<size_t>(std::max<int64_t>(0, char_offset));
+        reportTextFocus(book, position);
+        return 1;
+    });
+}
+
+int reader_book_set_focus_audio(ReaderBook* book, double audio_seconds, int32_t playing,
+                                double playback_rate) {
+    return guard("reader_book_set_focus_audio", [&]() -> int {
+        if (book == nullptr || !book->session) {
+            throw std::runtime_error("book is null");
+        }
+        if (!std::isfinite(audio_seconds)) {
+            throw std::runtime_error("invalid audio position");
+        }
+        if (book->engine == nullptr || book->engine->orchestrator == nullptr ||
+            book->engine->modelPath.empty()) {
+            return 1;
+        }
+        Focus focus;
+        focus.book = book->session->bookDir();
+        focus.mode = ReadingMode::Audio;
+        focus.audioSeconds = std::max(0.0, audio_seconds);
+        focus.playing = playing != 0;
+        focus.playbackRate =
+            std::isfinite(playback_rate) && playback_rate > 0.0 ? playback_rate : 1.0;
+        book->engine->orchestrator->setFocus(focus);
+        return 1;
+    });
+}
+
+int reader_book_request_sync_at(ReaderBook* book, int64_t node_id, int32_t token_index,
+                                int64_t global_token_index, int64_t char_offset) {
+    return guard("reader_book_request_sync_at", [&]() -> int {
+        if (book == nullptr || !book->session || book->engine == nullptr ||
+            book->engine->orchestrator == nullptr) {
             throw std::runtime_error("book is null");
         }
         if (book->engine->modelPath.empty()) {
             throw std::runtime_error("sync model path is not configured");
         }
-        return book->pipeline->requestRange(start_seconds, end_seconds, toPriority(priority));
+        TextPosition position;
+        position.nodeId = node_id;
+        position.tokenIndex = token_index;
+        position.globalTokenIndex = global_token_index;
+        position.charOffset = static_cast<size_t>(std::max<int64_t>(0, char_offset));
+        book->engine->orchestrator->requestSyncAt(book->session->bookDir(), position);
+        return 1;
+    });
+}
+
+int reader_book_request_sync_around_audio(ReaderBook* book, double audio_seconds) {
+    return guard("reader_book_request_sync_around_audio", [&]() -> int {
+        if (book == nullptr || !book->session || book->engine == nullptr ||
+            book->engine->orchestrator == nullptr) {
+            throw std::runtime_error("book is null");
+        }
+        if (book->engine->modelPath.empty()) {
+            throw std::runtime_error("sync model path is not configured");
+        }
+        if (!std::isfinite(audio_seconds)) {
+            throw std::runtime_error("invalid audio position");
+        }
+        book->engine->orchestrator->requestSyncAroundAudio(book->session->bookDir(),
+                                                           std::max(0.0, audio_seconds));
+        return 1;
+    });
+}
+
+uint64_t reader_book_request_sync_range(ReaderBook* book, double start_seconds, double end_seconds,
+                                        int32_t priority) {
+    (void)priority;
+    return guard("reader_book_request_sync_range", [&]() -> uint64_t {
+        if (book == nullptr || !book->session || book->engine == nullptr ||
+            book->engine->orchestrator == nullptr) {
+            throw std::runtime_error("book is null");
+        }
+        if (book->engine->modelPath.empty()) {
+            throw std::runtime_error("sync model path is not configured");
+        }
+        if (!std::isfinite(start_seconds) || !std::isfinite(end_seconds)) {
+            throw std::runtime_error("invalid audio range");
+        }
+        const double center =
+            end_seconds > start_seconds ? (start_seconds + end_seconds) * 0.5 : start_seconds;
+        book->engine->orchestrator->requestSyncAroundAudio(book->session->bookDir(),
+                                                           std::max(0.0, center));
+        return 1;
     });
 }
 
 uint64_t reader_book_request_sync_around(ReaderBook* book, double center_seconds,
                                          int32_t chunks_behind, int32_t chunks_ahead,
                                          int32_t priority) {
+    (void)chunks_behind;
+    (void)chunks_ahead;
+    (void)priority;
     return guard("reader_book_request_sync_around", [&]() -> uint64_t {
-        if (book == nullptr || !book->session || !book->pipeline) {
+        if (book == nullptr || !book->session || book->engine == nullptr ||
+            book->engine->orchestrator == nullptr) {
             throw std::runtime_error("book is null");
         }
         if (book->engine->modelPath.empty()) {
             throw std::runtime_error("sync model path is not configured");
         }
-        return book->pipeline->requestAround(center_seconds, chunks_behind, chunks_ahead,
-                                             toPriority(priority));
+        if (!std::isfinite(center_seconds)) {
+            throw std::runtime_error("invalid audio position");
+        }
+        book->engine->orchestrator->requestSyncAroundAudio(book->session->bookDir(),
+                                                           std::max(0.0, center_seconds));
+        return 1;
     });
 }
 
 uint64_t reader_book_cancel_sync(ReaderBook* book) {
     return guard("reader_book_cancel_sync", [&]() -> uint64_t {
-        if (book == nullptr || !book->pipeline) {
+        if (book == nullptr || !book->session || book->engine == nullptr ||
+            book->engine->orchestrator == nullptr) {
             throw std::runtime_error("book is null");
         }
-        return book->pipeline->cancelAll();
+        return book->engine->orchestrator->cancelBook(book->session->bookDir());
     });
 }
 
@@ -957,6 +1233,7 @@ int reader_book_play(ReaderBook* book) {
             throw std::runtime_error("no audio available for this book");
         }
         book->playback->play();
+        reportAudioFocus(book, book->playback->position());
         return 1;
     });
 }
@@ -970,6 +1247,7 @@ int reader_book_pause(ReaderBook* book) {
             throw std::runtime_error("no audio available for this book");
         }
         book->playback->pause();
+        reportAudioFocus(book, book->playback->position());
         return 1;
     });
 }
@@ -983,6 +1261,7 @@ int reader_book_toggle_play_pause(ReaderBook* book) {
             throw std::runtime_error("no audio available for this book");
         }
         book->playback->togglePlayPause();
+        reportAudioFocus(book, book->playback->position());
         return 1;
     });
 }
@@ -996,6 +1275,7 @@ int reader_book_stop(ReaderBook* book) {
             throw std::runtime_error("no audio available for this book");
         }
         book->playback->stop();
+        reportAudioFocus(book, book->playback->position());
         return 1;
     });
 }
@@ -1009,6 +1289,7 @@ int reader_book_seek(ReaderBook* book, double seconds) {
             throw std::runtime_error("no audio available for this book");
         }
         book->playback->seekTo(seconds);
+        reportAudioFocus(book, book->playback->position());
         return 1;
     });
 }
@@ -1047,6 +1328,7 @@ int reader_book_save_text_position(ReaderBook* book, int64_t node_id, int32_t to
         position.globalTokenIndex = global_token_index;
         position.charOffset = static_cast<size_t>(std::max<int64_t>(0, char_offset));
         book->session->saveTextPosition(position);
+        reportTextFocus(book, position);
         return 1;
     });
 }
@@ -1070,6 +1352,7 @@ int reader_book_save_audio_position(ReaderBook* book, double seconds) {
             throw std::runtime_error("invalid audio position");
         }
         book->session->saveAudioPosition(std::max(0.0, seconds));
+        reportAudioFocus(book, std::max(0.0, seconds));
         return 1;
     });
 }

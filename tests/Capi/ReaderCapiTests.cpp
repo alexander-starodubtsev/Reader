@@ -228,6 +228,40 @@ TEST_F(ReaderCapiTest, OpensBookImportsTextSearchesAndPersistsPositions) {
     reader_engine_destroy(engine);
 }
 
+TEST_F(ReaderCapiTest, SyncProgressAndFocusApisAreOrchestratorBacked) {
+    ReaderEngine* engine = makeEngine();
+    ASSERT_NE(engine, nullptr) << reader_last_error();
+    ReaderBook* book = reader_book_open_dir(engine, bookDir.string().c_str(), "", "");
+    ASSERT_NE(book, nullptr) << reader_last_error();
+    ASSERT_NE(
+        take(reader_book_import_text_file_json(book, "story.txt", "txt")).find("\"imported\":true"),
+        std::string::npos);
+
+    const std::string progress = take(reader_book_sync_progress_json(book));
+    EXPECT_NE(progress.find("\"state\":\"idle\""), std::string::npos) << progress;
+    EXPECT_NE(progress.find("\"totalSeconds\":3"), std::string::npos) << progress;
+    EXPECT_NE(progress.find("\"complete\":false"), std::string::npos) << progress;
+
+    EXPECT_EQ(reader_book_set_focus_text(book, 1, 0, 0, 0), 1);
+    EXPECT_EQ(reader_book_set_focus_audio(book, 1.0, 1, 1.0), 1);
+    EXPECT_EQ(reader_engine_set_background_processing(engine, 0), 1);
+    EXPECT_EQ(reader_engine_set_background_processing(engine, 1), 1);
+    EXPECT_EQ(reader_book_cancel_sync(book), 0U);
+
+    // No model configured: explicit sync intents fail cleanly with the model error.
+    EXPECT_EQ(reader_book_request_sync_at(book, 1, 0, 0, 0), 0);
+    EXPECT_NE(std::string(reader_last_error()).find("model"), std::string::npos);
+    EXPECT_EQ(reader_book_request_sync_around_audio(book, 1.0), 0);
+    EXPECT_NE(std::string(reader_last_error()).find("model"), std::string::npos);
+
+    const std::string events = take(reader_engine_poll_events_json(engine));
+    EXPECT_NE(events.find("\"type\":\"sync_progress\""), std::string::npos) << events;
+    EXPECT_NE(events.find("\"progress\":{"), std::string::npos) << events;
+
+    reader_book_close(book);
+    reader_engine_destroy(engine);
+}
+
 TEST_F(ReaderCapiTest, PlaybackStateAndEventsWorkHeadlessly) {
     ReaderEngine* engine = makeEngine();
     ASSERT_NE(engine, nullptr) << reader_last_error();
