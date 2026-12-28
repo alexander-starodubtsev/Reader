@@ -54,6 +54,15 @@ class SyncPipeline {
 
     SyncPipeline(JobScheduler& scheduler, BookSession& session, Config config,
                  TranscriberFactory transcriberFactory);
+
+    /**
+     * @brief Uses an externally owned/shared transcriber pool.
+     *
+     * The pool must outlive this pipeline. Config::maxTranscribers is ignored
+     * because concurrency is bounded by the shared pool.
+     */
+    SyncPipeline(JobScheduler& scheduler, BookSession& session, Config config,
+                 TranscriberPool& sharedPool);
     ~SyncPipeline();
 
     SyncPipeline(const SyncPipeline&) = delete;
@@ -72,6 +81,18 @@ class SyncPipeline {
     std::pair<double, double> chunkBounds(std::int64_t chunkIndex) const;
     /// Stable cache hash identifying a chunk's source audio range.
     std::string chunkContentHash(std::int64_t chunkIndex) const;
+
+    /// Fingerprint of the current audio files/sizes/mtimes (for cache invalidation).
+    std::string audioFingerprint() const;
+
+    /**
+     * @brief Executes sync for [startSeconds, endSeconds) under a caller-owned job context.
+     *
+     * Useful for orchestration layers that manage scheduling/dedupe/priority
+     * themselves. Chunk failures are recorded as coverage and do not abort the
+     * remaining range; cancellation propagates via JobCancelled.
+     */
+    void processRange(JobContext& context, double startSeconds, double endSeconds);
 
     /**
      * @brief Schedules processing for audio in [startSeconds, endSeconds).

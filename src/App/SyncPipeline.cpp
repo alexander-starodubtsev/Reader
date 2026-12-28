@@ -54,7 +54,8 @@ struct SyncPipeline::Impl : std::enable_shared_from_this<SyncPipeline::Impl> {
     JobScheduler& scheduler;
     BookSession& session;
     Config config;
-    TranscriberPool pool;
+    std::unique_ptr<TranscriberPool> ownedPool;
+    TranscriberPool* pool = nullptr;
     std::string bookIdValue;
     std::string pipelineTag;
     std::string modelVersion;
@@ -70,8 +71,20 @@ struct SyncPipeline::Impl : std::enable_shared_from_this<SyncPipeline::Impl> {
     Impl(JobScheduler& schedulerRef, BookSession& sessionRef, Config cfg,
          TranscriberFactory factory)
         : scheduler(schedulerRef), session(sessionRef), config(std::move(cfg)),
-          pool(std::move(factory), config.maxTranscribers), bookIdValue(sessionRef.bookDir()),
+          ownedPool(std::make_unique<TranscriberPool>(std::move(factory), config.maxTranscribers)),
+          pool(ownedPool.get()), bookIdValue(sessionRef.bookDir()),
           modelVersion(resolveModelVersion(config)) {
+        validateConfig();
+    }
+
+    Impl(JobScheduler& schedulerRef, BookSession& sessionRef, Config cfg,
+         TranscriberPool& sharedPool)
+        : scheduler(schedulerRef), session(sessionRef), config(std::move(cfg)), pool(&sharedPool),
+          bookIdValue(sessionRef.bookDir()), modelVersion(resolveModelVersion(config)) {
+        validateConfig();
+    }
+
+    void validateConfig() {
         static std::atomic<std::uint64_t> counter{0};
         pipelineTag = "syncp" + std::to_string(counter.fetch_add(1) + 1) + ":";
         if (!std::isfinite(config.chunkSeconds) || config.chunkSeconds <= 0.0) {
@@ -205,7 +218,7 @@ struct SyncPipeline::Impl : std::enable_shared_from_this<SyncPipeline::Impl> {
             if (samples.empty()) {
                 transcript.noSpeech = true;
             } else {
-                auto lease = pool.acquire();
+                auto lease = pool->acquire();
                 lease->setLanguage(config.language);
                 transcript = lease->transcribe(samples, startSeconds);
             }
@@ -312,6 +325,11 @@ SyncPipeline::SyncPipeline(JobScheduler& scheduler, BookSession& session, Config
                                    std::move(transcriberFactory));
 }
 
+SyncPipeline::SyncPipeline(JobScheduler& scheduler, BookSession& session, Config config,
+                           TranscriberPool& sharedPool) {
+    impl_ = std::make_shared<Impl>(scheduler, session, std::move(config), sharedPool);
+}
+
 SyncPipeline::~SyncPipeline() {
     if (impl_) {
         impl_->shutdown();
@@ -333,6 +351,37 @@ std::pair<double, double> SyncPipeline::chunkBounds(std::int64_t chunkIndex) con
 std::string SyncPipeline::chunkContentHash(std::int64_t chunkIndex) const {
     const auto [startSeconds, endSeconds] = impl_->bounds(chunkIndex);
     return impl_->contentHash(startSeconds, endSeconds);
+}
+
+std::string SyncPipeline::audioFingerprint() const { return impl_->computeFingerprint(); }
+
+void SyncPipeline::processRange(JobContext& context, double startSeconds, double endSeconds) {
+    if (!std::isfinite(startSeconds) || !std::isfinite(endSeconds)) {
+        return;
+    }
+    const double total = impl_->duration();
+    if (total <= 0.0) {
+        return;
+    }
+    startSeconds = std::clamp(startSeconds, 0.0, total);
+    endSeconds = std::clamp(endSeconds, 0.0, total);
+    if (endSeconds <= startSeconds) {
+        return;
+    }
+    const std::int64_t lastOverall = impl_->lastChunk();
+    if (lastOverall < 0) {
+        return;
+    }
+    const double chunk = impl_->config.chunkSeconds;
+    std::int64_t first = static_cast<std::int64_t>(std::floor(startSeconds / chunk + 1e-9));
+    std::int64_t last =
+        static_cast<std::int64_t>(std::floor(std::max(startSeconds, endSeconds - 1e-9) / chunk));
+    first = std::clamp<std::int64_t>(first, 0, lastOverall);
+    last = std::clamp<std::int64_t>(last, first, lastOverall);
+    if (impl_->bounds(last).second <= impl_->bounds(last).first) {
+        return;
+    }
+    impl_->runRange(context, first, last);
 }
 
 JobId SyncPipeline::requestRange(double startSeconds, double endSeconds, JobPriority priority) {
