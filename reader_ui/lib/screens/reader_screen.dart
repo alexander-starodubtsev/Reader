@@ -36,12 +36,14 @@ class _ReaderScreenState extends State<ReaderScreen> {
     hasAudio: false,
   );
   SyncSnapshot? _sync;
+  SyncProgressInfo _syncProgress = const SyncProgressInfo.unavailable();
   JobStats _jobs = const JobStats(
     pending: 0,
     running: 0,
     workers: 0,
     activeBook: '',
   );
+  TextPosition? _lastTextPosition;
 
   bool _loading = true;
   String? _loadError;
@@ -105,6 +107,15 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
       int? restoreBlockId;
       final savedText = info.textPosition;
+      final initialTextPosition = savedText ??
+          (blocks.isEmpty
+              ? null
+              : TextPosition(
+                  nodeId: blocks.first.id,
+                  tokenIndex: -1,
+                  globalTokenIndex: -1,
+                  charOffset: blocks.first.displayStart,
+                ));
       if (savedText != null && blocks.isNotEmpty) {
         int candidate = savedText.nodeId;
         if (!blocks.any((block) => block.id == candidate)) {
@@ -131,6 +142,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
         _blocks = blocks;
         _playback = playback;
         _sync = null;
+        _syncProgress = const SyncProgressInfo.unavailable();
+        _lastTextPosition = initialTextPosition;
         _loading = false;
       });
 
@@ -183,6 +196,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
       try {
         jobs = await widget.backend.jobStats();
       } catch (_) {}
+      var syncProgress = _syncProgress;
+      try {
+        syncProgress = await book.syncProgress();
+      } catch (_) {}
 
       final now = DateTime.now();
       if (playback.hasAudio && playback.isPlaying) {
@@ -194,12 +211,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         if (_lastSyncRequest == null ||
             now.difference(_lastSyncRequest!) > const Duration(seconds: 10)) {
           _lastSyncRequest = now;
-          await book.requestSyncAround(
-            playback.position,
-            chunksBehind: 1,
-            chunksAhead: 2,
-            priority: 1,
-          );
+          await book.setFocusAudio(playback.position, playing: true);
         }
       }
 
@@ -214,15 +226,24 @@ class _ReaderScreenState extends State<ReaderScreen> {
       final jobsChanged = jobs.busy != _jobs.busy ||
           jobs.pending != _jobs.pending ||
           jobs.running != _jobs.running;
+      final progressChanged =
+          syncProgress.state != _syncProgress.state ||
+              syncProgress.complete != _syncProgress.complete ||
+              (syncProgress.fraction - _syncProgress.fraction).abs() > 0.005;
       final sentenceChanged =
           snapshot?.sentence?.id != _sync?.sentence?.id ||
               snapshot?.anchorCount != _sync?.anchorCount ||
               snapshot?.position?.nodeId != _sync?.position?.nodeId;
 
-      if (positionChanged || stateChanged || jobsChanged || sentenceChanged) {
+      if (positionChanged ||
+          stateChanged ||
+          jobsChanged ||
+          progressChanged ||
+          sentenceChanged) {
         setState(() {
           _playback = playback;
           _jobs = jobs;
+          _syncProgress = syncProgress;
           if (snapshot != null) {
             _sync = snapshot;
           }
@@ -257,12 +278,11 @@ class _ReaderScreenState extends State<ReaderScreen> {
     }
     _lastSyncRequest = now;
     try {
-      await book.requestSyncAround(
-        seconds,
-        chunksBehind: 1,
-        chunksAhead: 2,
-        priority: priority,
-      );
+      if (priority == 0) {
+        await book.requestSyncAroundAudio(seconds);
+      } else {
+        await book.setFocusAudio(seconds, playing: _playback.isPlaying);
+      }
     } catch (_) {
       // Missing whisper model path simply leaves sync inactive for now.
     }
@@ -273,9 +293,25 @@ class _ReaderScreenState extends State<ReaderScreen> {
     if (book == null) {
       return;
     }
+    _lastTextPosition = position;
     try {
       await book.saveTextPosition(position);
     } catch (_) {}
+  }
+
+  Future<void> _synchronizeHere() async {
+    final book = _book;
+    final position = _lastTextPosition;
+    if (book == null || position == null) {
+      return;
+    }
+    try {
+      await book.requestSyncAt(position);
+      _lastSyncRequest = DateTime.now();
+      _showMessage('Synchronizing around the current position');
+    } catch (error) {
+      _showMessage('Could not start sync: $error');
+    }
   }
 
   Future<void> _togglePlayback() async {
@@ -370,14 +406,13 @@ class _ReaderScreenState extends State<ReaderScreen> {
     if (index >= 0) {
       _jumpToBlockIndex(index, animate: true);
     }
-    await _saveTextPosition(
-      TextPosition(
-        nodeId: hit.nodeId,
-        tokenIndex: hit.tokenIndex,
-        globalTokenIndex: hit.globalTokenIndex,
-        charOffset: hit.displayStart,
-      ),
+    final position = TextPosition(
+      nodeId: hit.nodeId,
+      tokenIndex: hit.tokenIndex,
+      globalTokenIndex: hit.globalTokenIndex,
+      charOffset: hit.displayStart,
     );
+    await _saveTextPosition(position);
     if (_info?.hasAudio != true) {
       return;
     }
@@ -387,7 +422,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
         includeTentative: true,
       );
       if (!seconds.isFinite) {
-        _showMessage('Sync has not mapped this passage yet');
+        try {
+          await book.requestSyncAt(position);
+          _showMessage('Synchronizing this passage…');
+        } catch (_) {
+          _showMessage('Sync has not mapped this passage yet');
+        }
         return;
       }
       await book.seek(seconds);
@@ -532,14 +572,13 @@ class _ReaderScreenState extends State<ReaderScreen> {
     if (book == null) {
       return;
     }
-    await _saveTextPosition(
-      TextPosition(
-        nodeId: node.id,
-        tokenIndex: -1,
-        globalTokenIndex: -1,
-        charOffset: globalOffset,
-      ),
+    final tapPosition = TextPosition(
+      nodeId: node.id,
+      tokenIndex: -1,
+      globalTokenIndex: -1,
+      charOffset: globalOffset,
     );
+    await _saveTextPosition(tapPosition);
     if (_info?.hasAudio != true) {
       return;
     }
@@ -549,7 +588,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
         includeTentative: true,
       );
       if (!seconds.isFinite) {
-        _showMessage('No audio mapping for this passage yet');
+        try {
+          await book.requestSyncAt(tapPosition);
+          _showMessage('Synchronizing this passage…');
+        } catch (_) {
+          _showMessage('No audio mapping for this passage yet');
+        }
         return;
       }
       await book.seek(seconds);
@@ -690,6 +734,14 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
             ),
+          if (_book != null &&
+              _info?.hasText == true &&
+              _info?.hasAudio == true)
+            IconButton(
+              tooltip: 'Synchronize here',
+              onPressed: _synchronizeHere,
+              icon: const Icon(Icons.sync_rounded),
+            ),
           if (_book != null)
             IconButton(
               tooltip: 'Import text file',
@@ -712,6 +764,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
               playback: _playback,
               anchorCount: _sync?.anchorCount ?? _info?.anchorCount ?? 0,
               syncBusy: _jobs.busy,
+              syncProgress: _syncProgress,
               onPlayPause: _togglePlayback,
               onSeek: _seekTo,
               onStop: _stopPlayback,

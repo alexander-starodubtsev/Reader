@@ -26,6 +26,7 @@ abstract class ReaderBackend {
       {String title = '', String author = ''});
   Future<List<Map<String, dynamic>>> pollEvents();
   Future<JobStats> jobStats();
+  Future<void> setBackgroundProcessing(bool enabled);
 }
 
 /// An opened book bound to the native session.
@@ -49,6 +50,13 @@ abstract class OpenedBook {
       int priority = 1});
   Future<int> requestSyncRange(double startSeconds, double endSeconds,
       {int priority = 2});
+  Future<int> requestSyncAroundAudio(double audioSeconds);
+  Future<int> requestSyncAt(TextPosition position);
+  Future<int> setFocusText(TextPosition position);
+  Future<int> setFocusAudio(double audioSeconds,
+      {bool playing = false, double playbackRate = 1.0});
+  Future<int> cancelSync();
+  Future<SyncProgressInfo> syncProgress();
   Future<SyncSnapshot> syncSnapshot(double audioSeconds,
       {bool includeTentative = true});
   Future<void> play();

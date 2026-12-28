@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:reader_ui/backend.dart';
 import 'package:reader_ui/models.dart';
 import 'package:reader_ui/native/capi_bindings.dart';
 import 'package:reader_ui/native/native_backend.dart';
@@ -104,6 +105,26 @@ void main() {
       ));
       expect((await book.info()).textPosition, isNotNull);
 
+      final progress = await book.syncProgress();
+      expect(progress.totalSeconds, greaterThan(0));
+      expect(progress.state, isNot('unavailable'));
+      expect(
+        await book.setFocusText(const TextPosition(
+          nodeId: 1,
+          tokenIndex: -1,
+          globalTokenIndex: -1,
+          charOffset: 5,
+        )),
+        1,
+      );
+      expect(await book.setFocusAudio(0.5, playing: true), 1);
+      await expectLater(
+        book.requestSyncAroundAudio(0.5),
+        throwsA(isA<ReaderBackendException>()),
+      );
+      await backend.setBackgroundProcessing(false);
+      await backend.setBackgroundProcessing(true);
+
       await book.play();
       await Future<void>.delayed(const Duration(milliseconds: 250));
       final playing = await book.playback();
@@ -121,6 +142,7 @@ void main() {
 
       final events = await backend.pollEvents();
       expect(events.any((event) => event['type'] == 'text_imported'), isTrue);
+      expect(events.any((event) => event['type'] == 'sync_progress'), isTrue);
 
       await book.close();
     },

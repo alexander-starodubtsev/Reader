@@ -362,6 +362,46 @@ class SyncSnapshot {
       );
 }
 
+class SyncProgressInfo {
+  const SyncProgressInfo({
+    required this.state,
+    required this.coveredSeconds,
+    required this.totalSeconds,
+    required this.fraction,
+    required this.complete,
+    required this.pendingJobs,
+  });
+
+  const SyncProgressInfo.unavailable()
+      : state = 'unavailable',
+        coveredSeconds = 0,
+        totalSeconds = 0,
+        fraction = 0,
+        complete = false,
+        pendingJobs = 0;
+
+  final String state;
+  final double coveredSeconds;
+  final double totalSeconds;
+  final double fraction;
+  final bool complete;
+  final int pendingJobs;
+
+  bool get isWorking => state == 'working';
+  bool get isComplete => state == 'complete';
+  bool get isDegraded => state == 'degraded';
+
+  factory SyncProgressInfo.fromJson(Map<String, dynamic> json) =>
+      SyncProgressInfo(
+        state: json['state'] as String? ?? 'unavailable',
+        coveredSeconds: (json['coveredSeconds'] as num?)?.toDouble() ?? 0,
+        totalSeconds: (json['totalSeconds'] as num?)?.toDouble() ?? 0,
+        fraction: (json['fraction'] as num?)?.toDouble() ?? 0,
+        complete: json['complete'] as bool? ?? false,
+        pendingJobs: (json['pendingJobs'] as num?)?.toInt() ?? 0,
+      );
+}
+
 class JobStats {
   const JobStats({
     required this.pending,

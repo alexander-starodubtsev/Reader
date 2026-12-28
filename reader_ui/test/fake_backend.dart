@@ -17,6 +17,7 @@ class FakeBackend implements ReaderBackend {
     workers: 1,
     activeBook: '',
   );
+  bool backgroundProcessing = true;
 
   @override
   Future<List<LibraryBook>> listBooks() async => _books.values
@@ -90,6 +91,11 @@ class FakeBackend implements ReaderBackend {
 
   @override
   Future<JobStats> jobStats() async => jobs;
+
+  @override
+  Future<void> setBackgroundProcessing(bool enabled) async {
+    backgroundProcessing = enabled;
+  }
 }
 
 /// Mutable in-memory representation of one library book.
@@ -132,6 +138,11 @@ class FakeBookData {
   final List<String> savedPositions = [];
   int seekCount = 0;
   int syncRequests = 0;
+  int syncAtRequests = 0;
+  int focusTextRequests = 0;
+  int focusAudioRequests = 0;
+  int cancelSyncRequests = 0;
+  SyncProgressInfo? syncProgressOverride;
   int closeCount = 0;
 
   void _buildBlocks() {
@@ -273,6 +284,57 @@ class FakeOpenedBook implements OpenedBook {
       {int priority = 2}) async {
     data.syncRequests++;
     return 1;
+  }
+
+  @override
+  Future<int> requestSyncAroundAudio(double audioSeconds) async {
+    data.syncRequests++;
+    return 1;
+  }
+
+  @override
+  Future<int> requestSyncAt(TextPosition position) async {
+    data.syncRequests++;
+    data.syncAtRequests++;
+    return 1;
+  }
+
+  @override
+  Future<int> setFocusText(TextPosition position) async {
+    data.focusTextRequests++;
+    return 1;
+  }
+
+  @override
+  Future<int> setFocusAudio(double audioSeconds,
+      {bool playing = false, double playbackRate = 1.0}) async {
+    data.focusAudioRequests++;
+    return 1;
+  }
+
+  @override
+  Future<int> cancelSync() async {
+    data.cancelSyncRequests++;
+    return 0;
+  }
+
+  @override
+  Future<SyncProgressInfo> syncProgress() async {
+    final override = data.syncProgressOverride;
+    if (override != null) {
+      return override;
+    }
+    if (!data.hasAudio || data.blocks.isEmpty) {
+      return const SyncProgressInfo.unavailable();
+    }
+    return SyncProgressInfo(
+      state: 'complete',
+      coveredSeconds: data.duration,
+      totalSeconds: data.duration,
+      fraction: 1,
+      complete: true,
+      pendingJobs: 0,
+    );
   }
 
   @override

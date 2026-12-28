@@ -87,6 +87,51 @@ void main() {
     expect(data.closeCount, 1);
   });
 
+  testWidgets('reader shows orchestrator sync progress and synchronize action',
+      (tester) async {
+    final data = FakeBookData(
+      id: 1,
+      bookDir: '/books/progress',
+      title: 'Progress Book',
+      author: 'Author',
+      duration: 90,
+    )..syncProgressOverride = const SyncProgressInfo(
+        state: 'working',
+        coveredSeconds: 30,
+        totalSeconds: 90,
+        fraction: 1 / 3,
+        complete: false,
+        pendingJobs: 1,
+      );
+    final backend = FakeBackend(books: [data]);
+    await tester.pumpWidget(ReaderApp(backend: backend));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Progress Book'));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(find.text('Syncing… 33%'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Synchronize here'));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(data.syncAtRequests, greaterThan(0));
+
+    data.syncProgressOverride = const SyncProgressInfo(
+      state: 'degraded',
+      coveredSeconds: 60,
+      totalSeconds: 90,
+      fraction: 2 / 3,
+      complete: false,
+      pendingJobs: 0,
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('Sync needs retry'), findsOneWidget);
+
+    await _disposeApp(tester);
+  });
+
   testWidgets('search finds matches and jumps to the hit', (tester) async {
     final data = FakeBookData(
       id: 1,

@@ -54,6 +54,9 @@ typedef _EngineDestroyDart = void Function(Pointer<ReaderEngineHandle>);
 typedef _EngineJsonC = Pointer<Utf8> Function(Pointer<ReaderEngineHandle>);
 typedef _EngineJsonDart = Pointer<Utf8> Function(Pointer<ReaderEngineHandle>);
 
+typedef _EngineSetFlagC = Int32 Function(Pointer<ReaderEngineHandle>, Int32);
+typedef _EngineSetFlagDart = int Function(Pointer<ReaderEngineHandle>, int);
+
 typedef _LibraryAddC = Pointer<Utf8> Function(
     Pointer<ReaderEngineHandle>, Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>);
 typedef _LibraryAddDart = Pointer<Utf8> Function(
@@ -145,6 +148,26 @@ typedef _BookRequestSyncAroundC = Uint64 Function(
 typedef _BookRequestSyncAroundDart = int Function(
     Pointer<ReaderBookHandle>, double, int, int, int);
 
+typedef _BookRequestSyncAroundAudioC = Int32 Function(
+    Pointer<ReaderBookHandle>, Double);
+typedef _BookRequestSyncAroundAudioDart = int Function(
+    Pointer<ReaderBookHandle>, double);
+
+typedef _BookRequestSyncAtC = Int32 Function(
+    Pointer<ReaderBookHandle>, Int64, Int32, Int64, Int64);
+typedef _BookRequestSyncAtDart = int Function(
+    Pointer<ReaderBookHandle>, int, int, int, int);
+
+typedef _BookSetFocusTextC = Int32 Function(
+    Pointer<ReaderBookHandle>, Int64, Int32, Int64, Int64);
+typedef _BookSetFocusTextDart = int Function(
+    Pointer<ReaderBookHandle>, int, int, int, int);
+
+typedef _BookSetFocusAudioC = Int32 Function(
+    Pointer<ReaderBookHandle>, Double, Int32, Double);
+typedef _BookSetFocusAudioDart = int Function(
+    Pointer<ReaderBookHandle>, double, int, double);
+
 typedef _BookCancelSyncC = Uint64 Function(Pointer<ReaderBookHandle>);
 typedef _BookCancelSyncDart = int Function(Pointer<ReaderBookHandle>);
 
@@ -191,6 +214,9 @@ class NativeCapi {
         'reader_engine_job_stats_json');
     _pollEvents = _lib.lookupFunction<_EngineJsonC, _EngineJsonDart>(
         'reader_engine_poll_events_json');
+    _setBackgroundProcessing = _lib
+        .lookupFunction<_EngineSetFlagC, _EngineSetFlagDart>(
+            'reader_engine_set_background_processing');
     _libraryList = _lib.lookupFunction<_EngineJsonC, _EngineJsonDart>(
         'reader_library_list_json');
     _libraryAdd = _lib.lookupFunction<_LibraryAddC, _LibraryAddDart>(
@@ -238,6 +264,20 @@ class NativeCapi {
             'reader_book_request_sync_range');
     _bookRequestSyncAround = _lib.lookupFunction<_BookRequestSyncAroundC,
         _BookRequestSyncAroundDart>('reader_book_request_sync_around');
+    _bookRequestSyncAroundAudio = _lib.lookupFunction<
+        _BookRequestSyncAroundAudioC,
+        _BookRequestSyncAroundAudioDart>('reader_book_request_sync_around_audio');
+    _bookRequestSyncAt =
+        _lib.lookupFunction<_BookRequestSyncAtC, _BookRequestSyncAtDart>(
+            'reader_book_request_sync_at');
+    _bookSetFocusText =
+        _lib.lookupFunction<_BookSetFocusTextC, _BookSetFocusTextDart>(
+            'reader_book_set_focus_text');
+    _bookSetFocusAudio =
+        _lib.lookupFunction<_BookSetFocusAudioC, _BookSetFocusAudioDart>(
+            'reader_book_set_focus_audio');
+    _bookSyncProgress = _lib.lookupFunction<_BookJsonC, _BookJsonDart>(
+        'reader_book_sync_progress_json');
     _bookCancelSync =
         _lib.lookupFunction<_BookCancelSyncC, _BookCancelSyncDart>(
             'reader_book_cancel_sync');
@@ -281,6 +321,7 @@ class NativeCapi {
   late final _EngineDestroyDart _engineDestroy;
   late final _EngineJsonDart _jobStats;
   late final _EngineJsonDart _pollEvents;
+  late final _EngineSetFlagDart _setBackgroundProcessing;
   late final _EngineJsonDart _libraryList;
   late final _LibraryAddDart _libraryAdd;
   late final _LibraryUpdateDart _libraryUpdate;
@@ -301,6 +342,11 @@ class NativeCapi {
   late final _BookAudioTimeForOffsetDart _bookAudioTimeForOffset;
   late final _BookRequestSyncRangeDart _bookRequestSyncRange;
   late final _BookRequestSyncAroundDart _bookRequestSyncAround;
+  late final _BookRequestSyncAroundAudioDart _bookRequestSyncAroundAudio;
+  late final _BookRequestSyncAtDart _bookRequestSyncAt;
+  late final _BookSetFocusTextDart _bookSetFocusText;
+  late final _BookSetFocusAudioDart _bookSetFocusAudio;
+  late final _BookJsonDart _bookSyncProgress;
   late final _BookCancelSyncDart _bookCancelSync;
   late final _BookSyncSnapshotDart _bookSyncSnapshot;
   late final _BookSyncMapDart _bookSyncMap;
@@ -419,6 +465,16 @@ class NativeCapi {
 
   String pollEventsJson(Pointer<ReaderEngineHandle> engine) =>
       _take(_pollEvents(engine), 'reader_engine_poll_events_json');
+
+  int setBackgroundProcessing(
+      Pointer<ReaderEngineHandle> engine, bool enabled) {
+    final result = _setBackgroundProcessing(engine, enabled ? 1 : 0);
+    if (result == 0) {
+      throw NativeReaderException(
+          'reader_engine_set_background_processing: ${lastError()}');
+    }
+    return result;
+  }
 
   String libraryListJson(Pointer<ReaderEngineHandle> engine) =>
       _take(_libraryList(engine), 'reader_library_list_json');
@@ -572,6 +628,25 @@ class NativeCapi {
   int requestSyncAround(Pointer<ReaderBookHandle> book, double center,
           int chunksBehind, int chunksAhead, int priority) =>
       _bookRequestSyncAround(book, center, chunksBehind, chunksAhead, priority);
+
+  int requestSyncAroundAudio(Pointer<ReaderBookHandle> book, double seconds) =>
+      _bookRequestSyncAroundAudio(book, seconds);
+
+  int requestSyncAt(Pointer<ReaderBookHandle> book, int nodeId, int tokenIndex,
+          int globalTokenIndex, int charOffset) =>
+      _bookRequestSyncAt(
+          book, nodeId, tokenIndex, globalTokenIndex, charOffset);
+
+  int setFocusText(Pointer<ReaderBookHandle> book, int nodeId, int tokenIndex,
+          int globalTokenIndex, int charOffset) =>
+      _bookSetFocusText(book, nodeId, tokenIndex, globalTokenIndex, charOffset);
+
+  int setFocusAudio(Pointer<ReaderBookHandle> book, double seconds, int playing,
+          double playbackRate) =>
+      _bookSetFocusAudio(book, seconds, playing, playbackRate);
+
+  String syncProgressJson(Pointer<ReaderBookHandle> book) =>
+      _take(_bookSyncProgress(book), 'reader_book_sync_progress_json');
 
   int cancelSync(Pointer<ReaderBookHandle> book) => _bookCancelSync(book);
 

@@ -241,6 +241,12 @@ class NativeBackend implements ReaderBackend {
     final json = _native.jobStatsJson(engine);
     return JobStats.fromJson(_asMap(jsonDecode(json)));
   }
+
+  @override
+  Future<void> setBackgroundProcessing(bool enabled) async {
+    final engine = _ensureEngine();
+    _native.setBackgroundProcessing(engine, enabled);
+  }
 }
 
 /// An opened book handle; mirrors the native `ReaderBook*`.
@@ -407,6 +413,57 @@ class NativeOpenedBook implements OpenedBook {
   Future<int> requestSyncRange(double startSeconds, double endSeconds,
       {int priority = 2}) async {
     return _capi.requestSyncRange(_book, startSeconds, endSeconds, priority);
+  }
+
+  @override
+  Future<int> requestSyncAroundAudio(double audioSeconds) async {
+    final result = _capi.requestSyncAroundAudio(_book, audioSeconds);
+    _ensureOk(result);
+    return result;
+  }
+
+  @override
+  Future<int> requestSyncAt(TextPosition position) async {
+    final result = _capi.requestSyncAt(
+      _book,
+      position.nodeId,
+      position.tokenIndex,
+      position.globalTokenIndex,
+      position.charOffset,
+    );
+    _ensureOk(result);
+    return result;
+  }
+
+  @override
+  Future<int> setFocusText(TextPosition position) async {
+    final result = _capi.setFocusText(
+      _book,
+      position.nodeId,
+      position.tokenIndex,
+      position.globalTokenIndex,
+      position.charOffset,
+    );
+    _ensureOk(result);
+    return result;
+  }
+
+  @override
+  Future<int> setFocusAudio(double audioSeconds,
+      {bool playing = false, double playbackRate = 1.0}) async {
+    final result = _capi.setFocusAudio(
+        _book, audioSeconds, playing ? 1 : 0, playbackRate);
+    _ensureOk(result);
+    return result;
+  }
+
+  @override
+  Future<int> cancelSync() async => _capi.cancelSync(_book);
+
+  @override
+  Future<SyncProgressInfo> syncProgress() async {
+    final json = _capi.syncProgressJson(_book);
+    return SyncProgressInfo.fromJson(_asMap(jsonDecode(json)));
   }
 
   @override
