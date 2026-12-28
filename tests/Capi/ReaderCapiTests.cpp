@@ -85,12 +85,14 @@ class ReaderCapiTest : public ::testing::Test {
     fs::path tempDir;
     fs::path bookDir;
     fs::path libraryDb;
+    std::string libraryDbPath;
 
     void SetUp() override {
         const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
         tempDir = fs::temp_directory_path() / ("reader_capi_test_" + std::to_string(stamp));
         bookDir = tempDir / "book";
         libraryDb = tempDir / "library.db";
+        libraryDbPath = libraryDb.string();
         fs::create_directories(bookDir);
         AudioTest::generateWav(bookDir / "audio.wav", 3.0, 16000, 1, 440.0);
         std::ofstream out(bookDir / "story.txt");
@@ -105,7 +107,7 @@ class ReaderCapiTest : public ::testing::Test {
 
     ReaderEngine* makeEngine(const char* modelPath = "") {
         ReaderEngineConfig config{};
-        config.library_db_path = libraryDb.string().c_str();
+        config.library_db_path = libraryDbPath.c_str();
         config.model_path = modelPath;
         config.worker_count = 1;
         config.max_transcribers = 1;
@@ -264,7 +266,7 @@ TEST_F(ReaderCapiTest, SyncProgressAndFocusApisAreOrchestratorBacked) {
 
 TEST_F(ReaderCapiTest, PlatformPowerStateIsReportedAndGatesBackground) {
     ReaderEngineConfig config{};
-    config.library_db_path = libraryDb.string().c_str();
+    config.library_db_path = libraryDbPath.c_str();
     config.worker_count = 1;
     config.max_transcribers = 1;
     config.chunk_seconds = 30.0;

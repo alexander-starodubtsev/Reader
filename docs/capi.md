@@ -63,6 +63,7 @@ ReaderEngineConfig config = {
     .worker_count = 0,                      // <= 0: default (CPU count - 1, min 1)
     .max_transcribers = 1,                  // <= 0: 1
     .chunk_seconds = 30.0,                  // <= 0: 30
+    .gate_background_on_power = 0,          // 1: gate P2/P3 on power state (mobile)
 };
 
 ReaderEngine* engine = reader_engine_create(&config);
@@ -93,6 +94,8 @@ if (engine == NULL) {
 | --- | --- |
 | `reader_engine_job_stats_json` | JSON `{"pending":n,"running":n,"workers":n,"activeBook":"..."}` |
 | `reader_engine_set_background_processing` | Enables/disables P2/P3 background sync for attached books; returns `1` (no-op when no model is configured). |
+| `reader_engine_set_platform_power_state` | Reports platform power state (`power_source`: 0 unknown, 1 battery, 2 charging; `idle`; `low_power_mode`). When `gate_background_on_power` is set, P2/P3 run on battery only while idle and are disabled in low-power mode; P0/P1 are never gated. Returns `1` on success. |
+| `reader_engine_power_state_json` | JSON `{"powerSource":"unknown\|battery\|charging","idle":bool,"lowPowerMode":bool,"gateBackgroundOnPower":bool,"backgroundProcessing":bool,"backgroundActive":bool}`. |
 | `reader_engine_poll_events_json` | Drains the engine event queue; JSON array of events. Returns `[]` when empty. |
 
 Event types:

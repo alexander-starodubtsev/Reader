@@ -33,6 +33,13 @@ std::string resolveLanguageKey(const SyncPipeline::Config& config) {
     return config.language.empty() ? "auto" : config.language;
 }
 
+SyncPipeline::TranscriberFactory checkedFactory(SyncPipeline::TranscriberFactory factory) {
+    if (!factory) {
+        throw std::invalid_argument("SyncPipeline: null transcriber factory");
+    }
+    return factory;
+}
+
 void fnvMix(std::uint64_t& hash, const std::string& value) {
     for (unsigned char c : value) {
         hash ^= static_cast<std::uint64_t>(c);
@@ -317,18 +324,13 @@ struct SyncPipeline::Impl : std::enable_shared_from_this<SyncPipeline::Impl> {
 };
 
 SyncPipeline::SyncPipeline(JobScheduler& scheduler, BookSession& session, Config config,
-                           TranscriberFactory transcriberFactory) {
-    if (!transcriberFactory) {
-        throw std::invalid_argument("SyncPipeline: null transcriber factory");
-    }
-    impl_ = std::make_shared<Impl>(scheduler, session, std::move(config),
-                                   std::move(transcriberFactory));
-}
+                           TranscriberFactory transcriberFactory)
+    : impl_(std::make_shared<Impl>(scheduler, session, std::move(config),
+                                   checkedFactory(std::move(transcriberFactory)))) {}
 
 SyncPipeline::SyncPipeline(JobScheduler& scheduler, BookSession& session, Config config,
-                           TranscriberPool& sharedPool) {
-    impl_ = std::make_shared<Impl>(scheduler, session, std::move(config), sharedPool);
-}
+                           TranscriberPool& sharedPool)
+    : impl_(std::make_shared<Impl>(scheduler, session, std::move(config), sharedPool)) {}
 
 SyncPipeline::~SyncPipeline() {
     if (impl_) {

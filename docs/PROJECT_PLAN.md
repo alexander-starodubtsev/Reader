@@ -309,7 +309,7 @@ Performance is a requirement, so every major milestone includes measurement befo
 Done: `JobScheduler` (priority, cancellation, dedupe, reserved capacity), `LibraryService`, `BookSession`, `TranscriberPool`, `SyncPipeline`, `PlaybackController` with `AudioOutput` abstraction; `SyncOrchestrator` (see `docs/SYNC_ORCHESTRATOR.md`: focus-driven P0/P1/P2/P3 planning, sentence-granular anchors with binary-search lookups, coarse-to-fine jumps, full-capacity background saturation, automatic library continuation, shared transcriber pool, per-book serialized commits, cancel/pause) wired through `reader_capi` and Flutter (progress/events, focus reporting, "Synchronize here", compatibility wrappers); tests in `tests/App`, `tests/Capi` and real-FFI/widget Flutter tests.
 
 Remaining:
-- Mobile/platform idle gating for background sync (battery/charging policy; CAPI/Flutter currently expose a background-processing toggle).
+- Mobile/platform idle gating for background sync: core/CAPI support is in place (`gateBackgroundOnPower` config, `reader_engine_set_platform_power_state` / `reader_engine_power_state_json`, Dart bindings; on battery P2/P3 run only while idle, low-power mode disables them, P0/P1 stay ungated). Remaining: native platform adapters/Flutter plugin to report battery/idle/low-power callbacks and a settings UI.
 - Background import orchestration (audio prepare/scans, text import/index jobs).
 - Real platform `AudioOutput` implementations per OS (currently `NullAudioOutput`); playback speed control.
 - Tests/benchmarks: end-to-end priority/preemption with the pipeline, concurrent workers + TSan, multi-book resource sharing, service-level latency/throughput/restart assertions.

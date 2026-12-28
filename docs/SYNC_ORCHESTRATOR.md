@@ -352,14 +352,14 @@ Implemented status: `ReaderEngine` owns one `SyncOrchestrator` + shared `Transcr
 1. **Types + pure planner** — done: `SyncOrchestrator` public types/header, `SyncPlanner` producing desired work from focus/coverage/anchor summary, unit tests (no audio/threads).
 2. **Orchestrator core + executor** — done: book registry, focus debounce, dispatcher over `JobScheduler`, shared `TranscriberPool`, per-book serial commit, progress/events, attach/detach/shutdown, restart replan.
 3. **Alignment/query optimizations** — done: sentence boundary index + binary-search helpers, sentence-snapped anchors, known-window/estimate prediction, cached snapshot invalidation, text/audio fingerprints in coverage.
-4. **Background & multi-book policy** — implemented: prefetch direction/rate, full-capacity saturation with headroom, automatic P3 other-book continuation + fairness, background-processing toggle; platform idle/mobile power gating still to do.
+4. **Background & multi-book policy** — implemented: prefetch direction/rate, full-capacity saturation with headroom, automatic P3 other-book continuation + fairness, background-processing toggle, platform idle/mobile power gating (`gateBackgroundOnPower` + `setPlatformPowerState`: on battery P2/P3 run only while idle, low-power mode disables them, P0/P1 stay ungated; wired through `reader_engine_set_platform_power_state` / `reader_engine_power_state_json`). Host platform adapters (Android battery/idle callbacks, Flutter plugin) still need to report state.
 5. **CAPI/Flutter wiring** — done: engine-owned orchestrator with shared transcriber pool, orchestrator-backed intents/progress/events (`sync_progress`, `book_completed`, `book_degraded`), compatibility wrappers for existing sync calls, automatic focus reporting from saved positions/playback, Flutter progress indicator and "Synchronize here" action.
 6. **Verification** — remaining: integration/TSan tests, benchmarks for P0 latency/preemption/throughput/restart (unit/component tests and docs are in place).
 
 ## 12. Open decisions
 
 - Exact default batch sizes and prefetch window (tune with measurements; reading ~1 page/min, playback typically 1x).
-- Mobile/background policy defaults (charging/idle only vs. user toggle).
+- Mobile/background policy defaults (charging/idle only vs. user toggle): the engine now supports `gateBackgroundOnPower` (off by default for desktop); mobile hosts should enable it and report battery/idle/low-power state from platform callbacks.
 - Whether sparse seed-pass anchors should be enabled by default for newly imported books or only after user navigation requests; decide from benchmark cost on long books.
 - Whether `requestSyncAt` needs a return token for UI cancellation; likely unnecessary because focus/latest request supersedes by book.
 - Whether to expose a per-book background-processing toggle in the library UI (already supported in config/state shape).

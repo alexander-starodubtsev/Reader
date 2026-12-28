@@ -621,9 +621,8 @@ struct SyncOrchestrator::Impl : std::enable_shared_from_this<SyncOrchestrator::I
 };
 
 SyncOrchestrator::SyncOrchestrator(JobScheduler& scheduler, OrchestratorConfig config,
-                                   TranscriberFactory transcriberFactory) {
-    impl_ = std::make_shared<Impl>(scheduler, std::move(config), std::move(transcriberFactory));
-}
+                                   TranscriberFactory transcriberFactory)
+    : impl_(std::make_shared<Impl>(scheduler, std::move(config), std::move(transcriberFactory))) {}
 
 SyncOrchestrator::~SyncOrchestrator() {
     if (impl_) {

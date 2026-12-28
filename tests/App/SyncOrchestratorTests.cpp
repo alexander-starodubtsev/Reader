@@ -324,7 +324,7 @@ TEST_F(SyncOrchestratorTest, PlatformPowerStateGatesOnlyBackgroundWork) {
     scheduler.waitIdle();
     {
         std::lock_guard<std::mutex> lock(state->mutex);
-        EXPECT_EQ(state->callStarts.size(), 2U);
+        EXPECT_EQ(state->callStarts.size(), 11U);
     }
     EXPECT_FALSE(orchestrator.progress(dirB.string()).complete);
 

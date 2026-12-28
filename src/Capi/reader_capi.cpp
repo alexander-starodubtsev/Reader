@@ -620,8 +620,8 @@ int reader_engine_set_background_processing(ReaderEngine* engine, int32_t enable
     });
 }
 
-int reader_engine_set_platform_power_state(ReaderEngine* engine, int32_t power_source,
-                                           int32_t idle, int32_t low_power_mode) {
+int reader_engine_set_platform_power_state(ReaderEngine* engine, int32_t power_source, int32_t idle,
+                                           int32_t low_power_mode) {
     return guard("reader_engine_set_platform_power_state", [&]() -> int {
         if (engine == nullptr || engine->orchestrator == nullptr) {
             throw std::runtime_error("engine is null");
