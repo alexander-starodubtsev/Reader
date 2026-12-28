@@ -13,4 +13,5 @@ target_include_directories(Reader PRIVATE
 target_link_libraries(Reader PRIVATE
     spdlog::spdlog
     reader_core
+    reader_app
 )

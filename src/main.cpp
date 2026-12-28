@@ -1,5 +1,9 @@
 #include "reader/Timer.hpp"
 
+#include "reader/App/BookSession.hpp"
+#include "reader/App/JobScheduler.hpp"
+#include "reader/App/SyncOrchestrator.hpp"
+#include "reader/App/Transcriber.hpp"
 #include "reader/Audio/Audio.hpp"
 #include "reader/Logging/logging.hpp"
 #include "reader/Storage/BookStore.hpp"
@@ -12,8 +16,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <string>
@@ -310,6 +317,170 @@ void demoAnchorStoreApi(ScopedTimer& timer) {
     std::filesystem::remove_all(dir);
 }
 
+/// Writes a short 16-bit mono PCM WAV containing a quiet sine wave.
+bool writeDemoWav(const std::filesystem::path& path, double seconds, int sampleRate = 16000) {
+    const auto frames = static_cast<std::uint32_t>(seconds * sampleRate);
+    const std::uint32_t dataBytes = frames * 2;
+    std::ofstream out(path, std::ios::binary);
+    if (!out) {
+        return false;
+    }
+    auto u32 = [&](std::uint32_t value) {
+        out.write(reinterpret_cast<const char*>(&value), sizeof(value));
+    };
+    auto u16 = [&](std::uint16_t value) {
+        out.write(reinterpret_cast<const char*>(&value), sizeof(value));
+    };
+    out.write("RIFF", 4);
+    u32(36 + dataBytes);
+    out.write("WAVEfmt ", 8);
+    u32(16);
+    u16(1);
+    u16(1);
+    u32(static_cast<std::uint32_t>(sampleRate));
+    u32(static_cast<std::uint32_t>(sampleRate * 2));
+    u16(2);
+    u16(16);
+    out.write("data", 4);
+    u32(dataBytes);
+    for (std::uint32_t i = 0; i < frames; ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const auto sample =
+            static_cast<std::int16_t>(std::sin(2.0 * 3.14159265 * 440.0 * t) * 4000.0);
+        out.write(reinterpret_cast<const char*>(&sample), sizeof(sample));
+    }
+    return static_cast<bool>(out);
+}
+
+/**
+ * Self-contained SyncOrchestrator API example in a temporary book.
+ *
+ * Shows the GUI-facing flow: prepare a BookSession, attach it, subscribe to
+ * coarse progress events, report focus/destinations, read progress/coverage,
+ * and shut down. Only runs live when the Whisper model file exists.
+ */
+void demoOrchestratorApi(const std::string& modelPath, ScopedTimer& timer) {
+    std::cout << "\n=== 5) SyncOrchestrator (multi-book, focus-driven sync) ===\n";
+
+    if (!std::filesystem::is_regular_file(modelPath)) {
+        std::cout << "Whisper model not found at '" << modelPath
+                  << "'; showing orchestrator call flow without live execution:\n"
+                  << "  SyncOrchestrator orchestrator(scheduler, config, transcriberFactory);\n"
+                  << "  int id = orchestrator.subscribe(onProgressEvent);\n"
+                  << "  orchestrator.attachBook(bookId, session);\n"
+                  << "  Focus focus{bookId, ReadingMode::Text, tokenPosition};\n"
+                  << "  orchestrator.setFocus(focus);  // P0 focus + P1 prefetch + P2 rest\n"
+                  << "  orchestrator.requestSyncAt(bookId, searchHitPosition);\n"
+                  << "  orchestrator.requestSyncAroundAudio(bookId, playheadSeconds);\n"
+                  << "  SyncProgress p = orchestrator.progress(bookId);\n"
+                  << "  orchestrator.unsubscribe(id);\n"
+                  << "  orchestrator.shutdown();\n";
+        timer("SyncOrchestrator API example (skipped live run)");
+        return;
+    }
+
+    const std::filesystem::path dir =
+        std::filesystem::temp_directory_path() / "reader_orchestrator_demo";
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    std::filesystem::create_directories(dir);
+
+    struct Cleanup {
+        std::filesystem::path dir;
+        ~Cleanup() {
+            std::error_code cleanupError;
+            std::filesystem::remove_all(dir, cleanupError);
+        }
+    } cleanup{dir};
+
+    if (!writeDemoWav(dir / "audio.wav", 6.0)) {
+        std::cout << "Could not create demo WAV\n";
+        return;
+    }
+
+    BookSession session(dir.string());
+    session.prepare(true);
+    session.importText("Alpha beta gamma delta. Epsilon zeta eta theta. Iota kappa lambda mu.",
+                       "txt", "<orchestrator-demo>");
+
+    const std::string bookId = session.bookDir();
+    JobScheduler scheduler(2);
+
+    OrchestratorConfig config;
+    config.sync.modelPath = modelPath;
+    config.sync.modelVersion = std::filesystem::path(modelPath).stem().string();
+    config.sync.chunkSeconds = 6.0;
+    config.sync.maxTranscribers = 1;
+    config.maxTranscribers = 1;
+    config.prefetchAheadSeconds = 30.0;
+    config.maxChunkRetries = 1;
+
+    SyncOrchestrator orchestrator(scheduler, config,
+                                  [modelPath] { return makeWhisperTranscriber(modelPath); });
+
+    const int listenerId = orchestrator.subscribe([](const OrchestratorEvent& event) {
+        const char* name = "Progress";
+        if (event.type == OrchestratorEvent::Type::BookCompleted) {
+            name = "BookCompleted";
+        } else if (event.type == OrchestratorEvent::Type::BookDegraded) {
+            name = "BookDegraded";
+        } else if (event.type == OrchestratorEvent::Type::AnchorMapUpdated) {
+            name = "AnchorMapUpdated";
+        }
+        std::cout << "  [orchestrator event] " << name << " book=" << event.book
+                  << " state=" << static_cast<int>(event.progress.state)
+                  << " fraction=" << std::fixed << std::setprecision(2) << event.progress.fraction
+                  << "\n";
+    });
+
+    orchestrator.attachBook(bookId, session);
+    orchestrator.setBackgroundProcessing(true);
+
+    // Reporting the user's current reading position drives P0/P1 work.
+    const auto tokens = session.tokensInRange(0, 2);
+    Focus focus;
+    focus.book = bookId;
+    focus.mode = ReadingMode::Text;
+    if (!tokens.empty()) {
+        focus.textPosition.nodeId = tokens.front().nodeId;
+        focus.textPosition.tokenIndex = tokens.front().tokenIndex;
+        focus.textPosition.globalTokenIndex = tokens.front().globalIndex;
+        focus.textPosition.charOffset = tokens.front().displayStart;
+    }
+    orchestrator.setFocus(focus);
+
+    scheduler.waitIdle();
+    SyncProgress progress = orchestrator.progress(bookId);
+    std::cout << "After focus sync: complete=" << std::boolalpha << progress.complete
+              << ", covered=" << std::fixed << std::setprecision(2) << progress.coveredSeconds
+              << "/" << progress.totalSeconds << " s, fraction=" << progress.fraction << "\n";
+    std::cout << "isCovered(0..6 s): " << std::boolalpha << orchestrator.isCovered(bookId, 0.0, 6.0)
+              << "\n";
+    std::cout << "Unfinished books: " << orchestrator.unfinishedBooks().size() << "\n";
+
+    // Explicit destination intents for jump/search/Synchronize/Recognize flows.
+    if (!tokens.empty()) {
+        TextPosition position;
+        position.nodeId = tokens.front().nodeId;
+        position.tokenIndex = tokens.front().tokenIndex;
+        position.globalTokenIndex = tokens.front().globalIndex;
+        position.charOffset = tokens.front().displayStart;
+        orchestrator.requestSyncAt(bookId, position);
+    }
+    orchestrator.requestSyncAroundAudio(bookId, 3.0);
+    orchestrator.clearFocus();
+    scheduler.waitIdle();
+
+    progress = orchestrator.progress(bookId);
+    std::cout << "Final state=" << static_cast<int>(progress.state)
+              << ", pendingJobs=" << progress.pendingJobs << "\n";
+
+    orchestrator.unsubscribe(listenerId);
+    orchestrator.shutdown();
+    scheduler.shutdown();
+    timer("SyncOrchestrator API example");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -433,6 +604,7 @@ int main(int argc, char** argv) {
         TextStore text(store);
         demoAnchors(sync, text, timer);
         demoAnchorStoreApi(timer);
+        demoOrchestratorApi(modelPath, timer);
     } catch (const std::exception& e) {
         std::cerr << "FATAL: " << e.what() << "\n";
         return EXIT_FAILURE;
