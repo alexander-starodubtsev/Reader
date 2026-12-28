@@ -279,18 +279,22 @@ std::optional<double> SyncService::textToAudio(const TextPosition& position,
 
 std::optional<Anchor> SyncService::previousAnchor(double audioSeconds,
                                                   bool includeTentative) const {
-    auto all = anchorStore_.anchors(false);
-    std::optional<Anchor> result;
-    for (const auto& anchor : all) {
-        if (anchor.audioSeconds > audioSeconds + 1e-6) {
-            break;
-        }
-        if (!includeTentative && anchor.status != AnchorStatus::Confirmed) {
-            continue;
-        }
-        result = anchor;
+    const auto all = anchorStore_.anchors(false);
+    if (all.empty()) {
+        return std::nullopt;
     }
-    return result;
+    const double cutoff = audioSeconds + 1e-6;
+    auto it =
+        std::upper_bound(all.begin(), all.end(), cutoff, [](double value, const Anchor& anchor) {
+            return value < anchor.audioSeconds;
+        });
+    while (it != all.begin()) {
+        --it;
+        if (includeTentative || it->status == AnchorStatus::Confirmed) {
+            return *it;
+        }
+    }
+    return std::nullopt;
 }
 
 double SyncService::audioDuration() const {
