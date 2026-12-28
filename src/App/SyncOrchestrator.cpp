@@ -126,6 +126,7 @@ struct SyncOrchestrator::Impl : std::enable_shared_from_this<SyncOrchestrator::I
     std::size_t activeJobs = 0;
     bool shuttingDown = false;
     bool backgroundEnabled = true;
+    PlatformPowerState powerState;
     std::optional<Focus> focus;
 
     Impl(JobScheduler& schedulerRef, OrchestratorConfig cfg, TranscriberFactory factory)
@@ -162,6 +163,23 @@ struct SyncOrchestrator::Impl : std::enable_shared_from_this<SyncOrchestrator::I
             return 1.0;
         }
         return std::clamp(progress.fraction, 0.0, 1.0);
+    }
+
+    bool powerAllowsBackgroundLocked() const {
+        if (!config.gateBackgroundOnPower) {
+            return true;
+        }
+        if (powerState.lowPowerMode) {
+            return false;
+        }
+        if (powerState.source == PowerSource::Battery) {
+            return powerState.idle;
+        }
+        return true;
+    }
+
+    bool backgroundActiveLocked() const {
+        return backgroundEnabled && powerAllowsBackgroundLocked();
     }
 
     void checkInvalidationLocked(BookState& state) const {
@@ -372,6 +390,7 @@ struct SyncOrchestrator::Impl : std::enable_shared_from_this<SyncOrchestrator::I
             return;
         }
 
+        const bool backgroundActive = backgroundActiveLocked();
         std::map<BookId, std::map<int64_t, JobPriority>> desired;
 
         // Refresh availability/coverage summaries for all books.
@@ -429,7 +448,7 @@ struct SyncOrchestrator::Impl : std::enable_shared_from_this<SyncOrchestrator::I
                             }
                         }
                     }
-                    if (backgroundEnabled) {
+                    if (backgroundActive) {
                         for (int64_t chunk = 0; chunk < count; ++chunk) {
                             if (canRun(chunk)) {
                                 addDesired(desired, focus->book, chunk, JobPriority::P2CurrentRest);
@@ -443,7 +462,7 @@ struct SyncOrchestrator::Impl : std::enable_shared_from_this<SyncOrchestrator::I
 
         // Only use spare/background capacity for other books once the focused
         // book has no outstanding P0-P2 work (or there is no focus).
-        if (backgroundEnabled && config.processOtherBooksWhenIdle &&
+        if (backgroundActive && config.processOtherBooksWhenIdle &&
             (!focus.has_value() || !focusBookHasWork)) {
             std::map<BookId, std::vector<int64_t>> pendingByBook;
             for (const auto& [id, state] : books) {
@@ -697,6 +716,28 @@ void SyncOrchestrator::setBackgroundProcessing(bool enabled) {
         }
     }
     impl_->publish(events);
+}
+
+void SyncOrchestrator::setPlatformPowerState(const PlatformPowerState& state) {
+    std::vector<OrchestratorEvent> events;
+    {
+        std::lock_guard<std::mutex> lock(impl_->mutex);
+        impl_->powerState = state;
+        if (!impl_->shuttingDown) {
+            impl_->replanLocked(events);
+        }
+    }
+    impl_->publish(events);
+}
+
+PlatformPowerState SyncOrchestrator::platformPowerState() const {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return impl_->powerState;
+}
+
+bool SyncOrchestrator::backgroundProcessingActive() const {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return impl_->backgroundActiveLocked();
 }
 
 void SyncOrchestrator::setFocus(const Focus& focus) {

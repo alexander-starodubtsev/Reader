@@ -262,6 +262,81 @@ TEST_F(SyncOrchestratorTest, OtherBooksRunAfterFocusedBookCompletes) {
     orchestrator.shutdown();
 }
 
+TEST_F(SyncOrchestratorTest, PlatformPowerStateGatesOnlyBackgroundWork) {
+    const auto dirA = makeBook("book-power-a", 30.0);
+    auto& sessionA = *sessions.back();
+    const auto words = wordList(80);
+    ASSERT_TRUE(sessionA.importText(joinWords(words, 0, 80), "txt", "book.txt").imported);
+    auto state = std::make_shared<FakeState>();
+    state->responder = [words](double start) {
+        const auto chunk = static_cast<size_t>(std::llround(start / 3.0));
+        return transcriptFromWords(words, chunk * 6, 6, start);
+    };
+
+    JobScheduler scheduler(1);
+    OrchestratorConfig cfg;
+    cfg.sync = baseSyncConfig();
+    cfg.gateBackgroundOnPower = true;
+    cfg.prefetchAheadSeconds = 0.0;
+    cfg.prefetchBehindSeconds = 0.0;
+    SyncOrchestrator orchestrator(scheduler, cfg, makeFactory(state, "power"));
+    orchestrator.attachBook(dirA.string(), sessionA);
+
+    PlatformPowerState power;
+    power.source = PowerSource::Battery;
+    power.idle = false;
+    orchestrator.setPlatformPowerState(power);
+    EXPECT_FALSE(orchestrator.backgroundProcessingActive());
+
+    Focus focus;
+    focus.book = dirA.string();
+    focus.mode = ReadingMode::Audio;
+    focus.audioSeconds = 0.0;
+    orchestrator.setFocus(focus);
+    scheduler.waitIdle();
+
+    // Only the P0 focus chunk runs while on active battery; P2 is gated.
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        EXPECT_EQ(state->callStarts.size(), 1U);
+    }
+    EXPECT_FALSE(orchestrator.progress(dirA.string()).complete);
+
+    // Idle on battery allows background work to finish the book.
+    power.idle = true;
+    orchestrator.setPlatformPowerState(power);
+    scheduler.waitIdle();
+    EXPECT_TRUE(orchestrator.backgroundProcessingActive());
+    EXPECT_TRUE(orchestrator.progress(dirA.string()).complete);
+
+    // Low-power mode disables background work even while charging.
+    power.source = PowerSource::Charging;
+    power.idle = false;
+    power.lowPowerMode = true;
+    orchestrator.setPlatformPowerState(power);
+    EXPECT_FALSE(orchestrator.backgroundProcessingActive());
+    const auto dirB = makeBook("book-power-b", 30.0);
+    auto& sessionB = *sessions.back();
+    ASSERT_TRUE(sessionB.importText(joinWords(words, 0, 80), "txt", "book.txt").imported);
+    orchestrator.attachBook(dirB.string(), sessionB);
+    focus.book = dirB.string();
+    orchestrator.setFocus(focus);
+    scheduler.waitIdle();
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        EXPECT_EQ(state->callStarts.size(), 2U);
+    }
+    EXPECT_FALSE(orchestrator.progress(dirB.string()).complete);
+
+    // Charging without low-power mode resumes the remainder.
+    power.lowPowerMode = false;
+    orchestrator.setPlatformPowerState(power);
+    scheduler.waitIdle();
+    EXPECT_TRUE(orchestrator.backgroundProcessingActive());
+    EXPECT_TRUE(orchestrator.progress(dirB.string()).complete);
+    orchestrator.shutdown();
+}
+
 TEST_F(SyncOrchestratorTest, CancelBookPausesPlanningUntilNextFocus) {
     const auto dir = makeBook("book-cancel", 30.0);
     auto& session = *sessions.back();

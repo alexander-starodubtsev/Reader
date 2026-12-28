@@ -55,6 +55,22 @@ struct SyncProgress {
     int pendingJobs = 0;
 };
 
+/// Platform power source reported by the host UI/platform layer.
+enum class PowerSource : std::uint8_t {
+    Unknown,  // not reported; treated as unrestricted
+    Battery,  // running on battery
+    Charging, // plugged in / charging
+};
+
+/// Platform power/idle state used to gate background (P2/P3) work on mobile.
+struct PlatformPowerState {
+    PowerSource source = PowerSource::Unknown;
+    /// True when the device/app is idle (screen off or no recent interaction).
+    bool idle = false;
+    /// True when the OS battery-saver/low-power mode is active.
+    bool lowPowerMode = false;
+};
+
 /// Orchestrator configuration.
 struct OrchestratorConfig {
     SyncPipeline::Config sync;
@@ -73,6 +89,13 @@ struct OrchestratorConfig {
 
     /// Maximum retries after the initial failed/unresolved attempt of a chunk.
     int maxChunkRetries = 2;
+
+    /// When true, background (P2/P3) work is additionally gated by the
+    /// platform power state reported through setPlatformPowerState(): on
+    /// battery it only runs while idle, and low-power mode disables it.
+    /// Foreground (P0/P1) work is never gated. Disabled by default so desktop
+    /// callers keep processing unless they opt in.
+    bool gateBackgroundOnPower = false;
 };
 
 /// Coarse event emitted by SyncOrchestrator. Listeners may run on worker threads.
@@ -122,6 +145,15 @@ class SyncOrchestrator {
 
     /// Enables/disables P2/P3 background processing (P0/P1 focus work still runs).
     void setBackgroundProcessing(bool enabled);
+
+    /// Reports platform power/idle state used when gateBackgroundOnPower is on.
+    /// Thread-safe and cheap; triggers replanning (cancels gated background work).
+    void setPlatformPowerState(const PlatformPowerState& state);
+    PlatformPowerState platformPowerState() const;
+
+    /// True when background processing is enabled by the user and allowed by
+    /// the current platform power policy.
+    bool backgroundProcessingActive() const;
 
     // ---- User intent ----------------------------------------------------
 
