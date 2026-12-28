@@ -32,6 +32,8 @@ final class ReaderEngineConfig extends Struct {
   external int max_transcribers;
   @Double()
   external double chunk_seconds;
+  @Int32()
+  external int gate_background_on_power;
 }
 
 typedef _CapiVersionC = Uint32 Function();
@@ -56,6 +58,11 @@ typedef _EngineJsonDart = Pointer<Utf8> Function(Pointer<ReaderEngineHandle>);
 
 typedef _EngineSetFlagC = Int32 Function(Pointer<ReaderEngineHandle>, Int32);
 typedef _EngineSetFlagDart = int Function(Pointer<ReaderEngineHandle>, int);
+
+typedef _EngineSetPowerStateC = Int32 Function(
+    Pointer<ReaderEngineHandle>, Int32, Int32, Int32);
+typedef _EngineSetPowerStateDart = int Function(
+    Pointer<ReaderEngineHandle>, int, int, int);
 
 typedef _LibraryAddC = Pointer<Utf8> Function(
     Pointer<ReaderEngineHandle>, Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>);
@@ -217,6 +224,11 @@ class NativeCapi {
     _setBackgroundProcessing = _lib
         .lookupFunction<_EngineSetFlagC, _EngineSetFlagDart>(
             'reader_engine_set_background_processing');
+    _setPlatformPowerState = _lib
+        .lookupFunction<_EngineSetPowerStateC, _EngineSetPowerStateDart>(
+            'reader_engine_set_platform_power_state');
+    _powerStateJson = _lib.lookupFunction<_EngineJsonC, _EngineJsonDart>(
+        'reader_engine_power_state_json');
     _libraryList = _lib.lookupFunction<_EngineJsonC, _EngineJsonDart>(
         'reader_library_list_json');
     _libraryAdd = _lib.lookupFunction<_LibraryAddC, _LibraryAddDart>(
@@ -322,6 +334,8 @@ class NativeCapi {
   late final _EngineJsonDart _jobStats;
   late final _EngineJsonDart _pollEvents;
   late final _EngineSetFlagDart _setBackgroundProcessing;
+  late final _EngineSetPowerStateDart _setPlatformPowerState;
+  late final _EngineJsonDart _powerStateJson;
   late final _EngineJsonDart _libraryList;
   late final _LibraryAddDart _libraryAdd;
   late final _LibraryUpdateDart _libraryUpdate;
@@ -432,6 +446,7 @@ class NativeCapi {
     int workerCount = 0,
     int maxTranscribers = 1,
     double chunkSeconds = 30.0,
+    bool gateBackgroundOnPower = false,
   }) {
     final db = libraryDbPath.toNativeUtf8();
     final model = modelPath.toNativeUtf8();
@@ -444,7 +459,8 @@ class NativeCapi {
         ..language = lang
         ..worker_count = workerCount
         ..max_transcribers = maxTranscribers
-        ..chunk_seconds = chunkSeconds;
+        ..chunk_seconds = chunkSeconds
+        ..gate_background_on_power = gateBackgroundOnPower ? 1 : 0;
       final engine = _engineCreate(config);
       if (engine == nullptr) {
         throw NativeReaderException('reader_engine_create: ${lastError()}');
@@ -475,6 +491,21 @@ class NativeCapi {
     }
     return result;
   }
+
+  /// powerSource: 0 = unknown, 1 = battery, 2 = charging.
+  int setPlatformPowerState(Pointer<ReaderEngineHandle> engine, int powerSource,
+      {required bool idle, required bool lowPowerMode}) {
+    final result = _setPlatformPowerState(
+        engine, powerSource, idle ? 1 : 0, lowPowerMode ? 1 : 0);
+    if (result == 0) {
+      throw NativeReaderException(
+          'reader_engine_set_platform_power_state: ${lastError()}');
+    }
+    return result;
+  }
+
+  String powerStateJson(Pointer<ReaderEngineHandle> engine) =>
+      _take(_powerStateJson(engine), 'reader_engine_power_state_json');
 
   String libraryListJson(Pointer<ReaderEngineHandle> engine) =>
       _take(_libraryList(engine), 'reader_library_list_json');
