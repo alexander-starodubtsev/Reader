@@ -2,7 +2,7 @@
 
 This guide shows how to assemble the public C++ APIs for common tasks. It
 complements the module READMEs and the generated API reference. Examples are
-illustrative; see `tests/` and `src/main.cpp` for runnable code.
+illustrative; see `tests/` and `tools/demo/main.cpp` for runnable code.
 
 ## 1. Register and open a book
 

@@ -11,7 +11,8 @@ Fresh checkout setup:
 4. `just test` (configures/builds preset `tests`, runs `ctest --preset tests`).
 
 Other useful commands:
-- `just build` / `just run` — debug app at `build/debug/src/Reader`.
+- `just build` / `just demo` — debug demo at `build/debug/tools/reader_demo` (`just run` is an alias for `demo`).
+- `just gui` — build `reader_capi` and run the Flutter Linux desktop app; `just gui-test`, `just gui-build` for Flutter tests/bundle.
 - `just asan|ubsan|tsan|msan|asan-ubsan` — build + ctest with sanitizers.
 - `just format`, `just check-format` — clang-format 19 over `src include tests` (cross-platform CMake helper, excludes `external/`).
 - `just lint [files...]` (clang-tidy, project files only), `just fix [files...]`, `just cppcheck`, `just quality` (format + lint + cppcheck), `just verify` (test + quality), `just coverage` (GCC only).
@@ -28,19 +29,19 @@ Presets require CMake >= 4.0 (per `CMakeLists.txt`), Ninja, Conan-provided deps,
 - Flutter app `reader_ui/` is a `dart:ffi` client:
   - `cd reader_ui && flutter analyze` — analyzer (a few style infos remain).
   - `cd reader_ui && flutter test` — widget tests plus real FFI test (the FFI test skips if `libreader_capi` is not built; run from repo root `just test` first, and run Flutter tests from `reader_ui/` so path resolution finds `../build/tests/src/Capi`).
-  - `cd reader_ui && flutter run -d linux` — Linux desktop app; currently blocked here by missing GTK 3 development packages (`libgtk-3-dev`, `pkg-config`). Android SDK is also not installed. Widget tests work headless.
+  - `just gui` (or `cd reader_ui && flutter run -d linux`) — Linux desktop app; GTK 3 development packages are installed here. Android SDK is not installed. Widget tests work headless (`just gui-test`).
 - Docs: `docs/capi.md` documents the C ABI, JSON shapes, lifecycle, thread-safety and Dart FFI resolution; `docs/flutter-ui.md` documents the Flutter app, env vars, tests, packaging and current limitations.
 - Playback in the app/CAPI uses `NullAudioOutput` (silent real-time clock); a real platform `AudioOutput` adapter is still needed. With `model_path` empty, sync requests fail cleanly with `sync model path is not configured`.
 
 ## Project layout
 
-- C++20 CMake project. `src/main.cpp` builds the `Reader` CLI demo tool.
+- C++20 CMake project. `tools/demo/main.cpp` builds the `reader_demo` CLI demo tool (built at `build/<preset>/tools/reader_demo`). The Flutter app is the product entry point.
 - `include/reader/` is the public API. `src/Core/` builds static lib `reader_core` from `src/Audio`, `src/Storage`, `src/Text` and `src/Sync` (audio, storage schema, text/FTS5, sync/alignment), linked with FFmpeg, SQLite, whisper.cpp, spdlog.
 - `src/App/` builds static lib `reader_app` (UI-agnostic application services: `JobScheduler`, `LibraryService`, `BookSession`, `SyncPipeline`, `TranscriberPool`, `PlaybackController`) linking `reader_core`.
 - `src/Capi/` builds shared `reader_capi` (C ABI over `reader_app`), linked with `POSITION_INDEPENDENT_CODE ON` (set globally in root `CMakeLists.txt`).
 - `reader_ui/` is the Flutter application (Material 3 UI, `lib/native` FFI/backend, `lib/screens`, `lib/widgets`, `test/`).
 - Tests use GoogleTest (fetched by CMake) with `gtest_discover_tests`: `AudioTests`, `StorageTests`, `TextTests`, `SyncTests`, `AppTests` (in `tests/App`), and `CapiTests` (in `tests/Capi`). `TranscriberTests` links `reader_core` while `tests/Audio/Transcriber/mock_whisper.cpp` satisfies the Whisper symbols. Test audio is generated in temp dirs, so no fixtures/model needed for tests.
-- App runtime expects a book directory `books/my-book` and model `external/whisper.cpp/models/ggml-tiny.bin` (hardcoded in `src/main.cpp`); `books/` and model weights are not committed.
+- The demo tool expects a book directory `books/my-book` and model `external/whisper.cpp/models/ggml-tiny.bin` by default (hardcoded in `tools/demo/main.cpp`); `books/` and model weights are not committed.
 
 ## Docs and config
 

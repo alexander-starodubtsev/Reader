@@ -16,7 +16,9 @@ code-quality checks, documentation generation and the repository layout.
 - Optional: Doxygen + Graphviz (`dot`) for HTML docs
 - Optional: clang-format 19, clang-tidy, cppcheck for quality checks
 - Optional: Flutter SDK 3.50+ for `reader_ui/` (in this environment:
-  `/home/alex/development/flutter`)
+  `/home/alex/development/flutter`). `just gui` builds `reader_capi` and runs
+  the Flutter Linux desktop app; use `just gui-test` for Flutter tests and
+  `just gui-build` for the Linux bundle.
 
 Submodules `external/whisper.cpp` and `external/sqlite_modern_cpp` are required.
 
@@ -36,9 +38,10 @@ before configuring any preset. Use `just conan-release` (or
 Run a normal build and the test suite:
 
 ```bash
-just build                # debug app -> build/debug/src/Reader
+just build                # debug libraries -> build/debug/tools/reader_demo
 just test                 # configure/build preset "tests", then ctest
-just run                  # build and run the CLI demo
+just demo                 # build and run the CLI demo (alias: just run)
+just gui                  # build reader_capi and run the Flutter desktop app
 ```
 
 Always prefer the `just` recipes over invoking `cmake -S . -B build` directly;
@@ -59,7 +62,8 @@ the presets provide the Conan toolchains and per-preset build directories.
 | `coverage` / `just coverage` | `build/coverage` | GCC coverage workflow and HTML report |
 
 `just --list` shows all recipes. Useful ones include `just rebuild`,
-`just run-release`, `just clean`, `just cache-stats`, `just cache-clear`.
+`just demo-release`, `just gui-test`, `just gui-build`, `just clean`,
+`just cache-stats`, `just cache-clear`.
 
 ### Running a single test
 
@@ -141,7 +145,7 @@ src/App/               JobScheduler, LibraryService, BookSession,
                        SyncPipeline, SyncOrchestrator, TranscriberPool,
                        PlaybackController
 src/Capi/              reader_capi C ABI + JsonWriter
-src/main.cpp           CLI demo executable "Reader"
+tools/demo/            CLI demo executable "reader_demo" (dev harness)
 reader_ui/             Flutter app (native FFI backend, screens, widgets, tests)
 tests/                 GoogleTest suites per module
 docs/                  Architecture, schema, API/usage and topic guides
@@ -156,8 +160,11 @@ module internals see the READMEs linked from [docs/README.md](README.md).
 ## CLI demo
 
 ```bash
-./build/debug/src/Reader [bookDir] [modelPath] [textPath] [language]
+./build/debug/tools/reader_demo [bookDir] [modelPath] [textPath] [language]
 ```
+
+Or `just demo [bookDir] [modelPath] [textPath] [language]` from the repository
+root.
 
 Defaults: `books/my-book`, `external/whisper.cpp/models/ggml-tiny.bin`, automatic
 text detection (`.txt`/`.fb2`/`.epub` in the book directory or its parent) and

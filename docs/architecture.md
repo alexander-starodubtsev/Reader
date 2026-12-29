@@ -37,7 +37,7 @@ Build targets:
 | `reader_core` | static | `src/Core/CMakeLists.txt` | No UI or scheduling code |
 | `reader_app` | static | `src/App/CMakeLists.txt` | Links `reader_core` |
 | `reader_capi` | shared | `src/Capi/CMakeLists.txt` | PIC; links `reader_app` |
-| `Reader` | executable | `src/CMakeLists.txt` | CLI demo in `src/main.cpp` |
+| `reader_demo` | executable | `tools/CMakeLists.txt` | CLI demo harness in `tools/demo/main.cpp` |
 
 Dependency rules:
 

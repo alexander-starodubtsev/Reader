@@ -7,8 +7,13 @@
 
 exe_suffix := if os() == "windows" { ".exe" } else { "" }
 path_sep := if os() == "windows" { "\\" } else { "/" }
-debug_binary := "build" + path_sep + "debug" + path_sep + "src" + path_sep + "Reader" + exe_suffix
-release_binary := "build" + path_sep + "release" + path_sep + "src" + path_sep + "Reader" + exe_suffix
+debug_binary := "build" + path_sep + "debug" + path_sep + "tools" + path_sep + "reader_demo" + exe_suffix
+release_binary := "build" + path_sep + "release" + path_sep + "tools" + path_sep + "reader_demo" + exe_suffix
+capi_ext := if os() == "windows" { "dll" } else if os() == "macos" { "dylib" } else { "so" }
+capi_lib := "build" + path_sep + "tests" + path_sep + "src" + path_sep + "Capi" + path_sep + "libreader_capi." + capi_ext
+model_path := env_var_or_default("READER_MODEL_PATH", justfile_directory() + path_sep + "external" + path_sep + "whisper.cpp" + path_sep + "models" + path_sep + "ggml-tiny.bin")
+flutter_bin := env_var_or_default("FLUTTER_BIN", "flutter")
+device := env_var_or_default("READER_DEVICE", "linux")
 conan_system_flags := if os() == "windows" { "" } else { "-c tools.system.package_manager:mode=install -c tools.system.package_manager:sudo=True" }
 open_cmd := if os() == "windows" { "start" } else if os() == "macos" { "open" } else { "xdg-open" }
 
@@ -131,13 +136,30 @@ rebuild-release: configure-release
 # Run
 # ==========================================
 
-# Build and run Debug
-run: build
-    {{debug_binary}}
+# Build and run the CLI demo (Debug)
+demo *args: build
+    {{debug_binary}} {{args}}
 
-# Build and run Release
-run-release: build-release
-    {{release_binary}}
+# Build and run the CLI demo (Release)
+demo-release *args: build-release
+    {{release_binary}} {{args}}
+
+# Build only the C API shared library used by the Flutter client
+[private]
+build-capi: configure-tests
+    cmake --build --preset tests --target reader_capi --parallel
+
+# Build the C API and run the Flutter desktop app
+gui: build-capi
+    cd reader_ui && PATH="/home/alex/development/flutter/bin:$PATH" READER_CAPI_LIB="{{justfile_directory()}}/{{capi_lib}}" READER_MODEL_PATH="{{model_path}}" {{flutter_bin}} pub get && PATH="/home/alex/development/flutter/bin:$PATH" READER_CAPI_LIB="{{justfile_directory()}}/{{capi_lib}}" READER_MODEL_PATH="{{model_path}}" {{flutter_bin}} run -d {{device}}
+
+# Build the C API and run Flutter tests
+gui-test: build-capi
+    cd reader_ui && PATH="/home/alex/development/flutter/bin:$PATH" READER_CAPI_LIB="{{justfile_directory()}}/{{capi_lib}}" {{flutter_bin}} test
+
+# Build the Flutter Linux desktop bundle
+gui-build:
+    cd reader_ui && PATH="/home/alex/development/flutter/bin:$PATH" {{flutter_bin}} build linux
 
 # ==========================================
 # Tests
@@ -351,7 +373,7 @@ summary:
 # Main
 # ==========================================
 
-all: run
+all: demo
 
 # ==========================================
 # Aliases
@@ -359,7 +381,10 @@ all: run
 
 alias g := configure
 alias b := build
-alias r := run
+alias r := demo
+alias run := demo
+alias run-release := demo-release
+alias rg := gui
 alias t := test
 alias f := format
 alias cf := check-format

@@ -70,7 +70,19 @@ tests use the headless `flutter_tester` and do not require GTK.
 
 ## Running
 
-From `reader_ui/`:
+Easiest, from the repository root (builds `reader_capi` then launches Flutter
+with the right env vars):
+
+```bash
+just gui         # Flutter desktop app on Linux (READER_DEVICE overrides device)
+just gui-test    # flutter test (widget + real FFI tests)
+just gui-build   # flutter build linux
+```
+
+Overrides: `READER_MODEL_PATH`, `FLUTTER_BIN`, `READER_DEVICE`,
+`READER_LIBRARY_DB`, `READER_MODEL_LANGUAGE`.
+
+Or directly from `reader_ui/`:
 
 ```bash
 export PATH=/home/alex/development/flutter/bin:$PATH

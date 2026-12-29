@@ -30,7 +30,7 @@ Implemented core (`reader_core`, FFmpeg + SQLite FTS5 + whisper.cpp + spdlog):
 - `include/reader/Storage`, `src/Storage`: `BookStore` with schema version 3 and forward migrations; shared WAL connection, busy timeout.
 - `include/reader/Text`, `src/Text`: canonical text model (`text_documents`/`text_nodes`/`tokens`), normalizer, TXT/FB2/EPUB importer, FTS5 indexed search with snippets/paging.
 - `include/reader/Sync`, `src/Sync`: structured transcripts, `AnchorStore`/`TranscriptStore`/`CoverageStore`, `SyncMap` interpolation, `Aligner`, `SyncService` (local window prediction/alignment, coverage, cache).
-- `src/main.cpp` is still a prototype CLI (hardcoded book/model path).
+- `tools/demo/main.cpp` is a development demo harness (`reader_demo`, hardcoded default book/model paths); the product entry point is the Flutter app.
 
 Implemented application services (`reader_app`, UI-agnostic, in `include/reader/App`, `src/App`):
 
@@ -54,7 +54,7 @@ Implemented Flutter UI vertical slice (`reader_ui/`, Material 3, `dart:ffi`):
 - G0 shell: library shelf with add/edit/remove/refresh/open; reader view with virtualized paragraph/heading blocks and text-position restore; text file import dialog.
 - G1 reading + playback: sync snapshot polling and active-sentence highlight, play/pause/stop/seek bar with elapsed/time-left and job/sync indicator, tap-in-paragraph text-to-audio mapping, periodic position persistence; debounced FTS5 search panel with snippets, paging, prefix/relevance toggles and hit-to-text+audio jump.
 - Widget tests use an in-memory fake backend; FFI integration test runs the real shared library when built.
-- Tooling status: Flutter 3.50.4 installed at `/home/alex/development/flutter`; `flutter test` and `flutter analyze` pass (a few style infos). Linux desktop build is not yet verified here because GTK 3 development packages are missing; Android SDK and a Mac/iOS toolchain are not installed. Real platform `AudioOutput`, playback speed control, chapters drawer, annotations/bookmarks/highlights, persons, statistics, settings, packaging and third-party license screen remain to be built.
+- Tooling status: Flutter 3.50.4 installed at `/home/alex/development/flutter`; `flutter test` and `flutter analyze` pass (a few style infos). GTK 3 development packages are installed and the Linux desktop build runs (`just gui`); Android SDK and a Mac/iOS toolchain are not installed. Real platform `AudioOutput`, playback speed control, chapters drawer, annotations/bookmarks/highlights, persons, statistics, settings, packaging and third-party license screen remain to be built.
 
 See `docs/capi.md` and `docs/flutter-ui.md` for API/integration details and current limitations.
 
@@ -348,7 +348,7 @@ Exit: interactive flows above work without visible delays; large-book scrolling 
 
 ## 11. Risks and open decisions
 
-- **UI stack / licensing:** Flutter + C++ core chosen (BSD-3, free on all targets); Qt rejected for iOS commercial-licensing reasons. Flutter SDK 3.50.4 is installed at `/home/alex/development/flutter`; keep all UI dependencies permissive. Linux desktop builds still need GTK 3 development packages; Android needs the Android SDK; iOS needs a macOS/Xcode machine.
+- **UI stack / licensing:** Flutter + C++ core chosen (BSD-3, free on all targets); Qt rejected for iOS commercial-licensing reasons. Flutter SDK 3.50.4 is installed at `/home/alex/development/flutter`; keep all UI dependencies permissive. Linux desktop builds need GTK 3 development packages (installed here); Android needs the Android SDK; iOS needs a macOS/Xcode machine.
 - **FFmpeg LGPL on iOS:** static linking in the App Store requires source + relinkable object-file publication or platform decoders; resolve before iOS release.
 - **Mobile background processing:** Android/iOS limit long-running background CPU/Whisper work; define charging/idle policy and expect phones to rely on cached/desktop-preprocessed sync.
 - **Supported text formats/DRM:** confirm initial formats (TXT/EPUB/FB2) and whether any DRM/encrypted input is out of scope.

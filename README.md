@@ -15,7 +15,8 @@ git submodule update --init --recursive
 conan profile detect --force
 just conan-debug
 just build
-just run
+just demo      # C++ demo harness (alias: just run)
+just gui       # Flutter desktop app (Linux by default)
 ```
 
 Run the tests:
@@ -38,17 +39,19 @@ Pre-commit runs formatting, clang-tidy on staged sources, cppcheck and tests.
 See `just --list` for all available presets and recipes (release, sanitizers,
 coverage, formatting, linting, documentation).
 
-Reader takes optional CLI arguments:
+The demo harness takes optional CLI arguments:
 
 ```bash
-./build/debug/src/Reader [bookDir] [modelPath] [textPath] [language]
+./build/debug/tools/reader_demo [bookDir] [modelPath] [textPath] [language]
 ```
 
 Defaults are `books/my-book`, `external/whisper.cpp/models/ggml-tiny.bin`, and
 automatic text/language detection.
 
-The Flutter UI lives in `reader_ui/`. See `docs/flutter-ui.md` for its setup and
-tests.
+The Flutter UI lives in `reader_ui/`. Run it on Linux desktop with `just gui`
+(override the model with `READER_MODEL_PATH`, the Flutter binary with
+`FLUTTER_BIN`, or the target device with `READER_DEVICE`). See
+`docs/flutter-ui.md` for setup details and tests.
 
 ## Documentation
 
