@@ -10,7 +10,11 @@ Implemented vertical slice (G0/G1 base):
 
 - **Library shelf** (`lib/screens/library_screen.dart`): lists books from
   `LibraryService`, adds a book by folder path/title/author, edits metadata,
-  removes from the registry, refreshes, and opens the reader.
+  removes from the registry, refreshes, and opens the reader. After adding a
+  book it detects the spoken language across several audio positions and shows
+  the detected language in a dialog where it can be changed manually (or chosen
+  when detection is undetermined); the choice is persisted per book and used by
+  sync.
 - **Reader view** (`lib/screens/reader_screen.dart`): loads paragraph/heading
   blocks from `BookSession`, renders them in a virtualized `ListView`, saves
   and restores the text position, offers text import (TXT/FB2/EPUB path), and

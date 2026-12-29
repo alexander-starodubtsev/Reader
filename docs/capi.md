@@ -172,13 +172,34 @@ Book JSON:
     "displayLength": 180000,
     "updatedAt": 1760000000000
   },
-  "anchorCount": 4
+  "anchorCount": 4,
+  "language": "en",
+  "languageSource": "detected"
 }
 ```
 
-`textPosition` and `document` are `null` when absent. `hasAudio` is true when
-the book has at least one prepared audio file; playback controls return `0` when
-it is false.
+`textPosition` and `document` are `null` when absent. `language` is the book's
+saved language (empty when unset); `languageSource` is one of `detected`,
+`manual`, or empty. `hasAudio` is true when the book has at least one prepared
+audio file; playback controls return `0` when it is false.
+
+Language APIs:
+
+- `reader_book_detect_language_json(book)` decodes excerpts from several
+  positions in the audiobook and applies staged Whisper language detection:
+  3 unanimous samples, otherwise 5 samples at >=80% agreement, otherwise 10
+  samples at >=80% agreement. Returns
+  `{"language":"en","determined":true,"agreement":1.0,"samplesAnalyzed":3,"languageSource":"detected"}`.
+  When undetermined, `language` is empty and `determined` is false. A
+  determined language is persisted on the book as `detected`.
+- `reader_book_set_language(book, language)` stores a manual language override
+  (Whisper language code, validated and lowercased) with source `manual`, or
+  clears the override when `language` is empty so auto-detection applies again.
+  Returns `1` on success, `0` on failure.
+
+Sync uses the book's saved language when present; otherwise it detects the
+language across multiple audiobook positions. Changing the language invalidates
+the book's sync plan so it is recomputed with the new language.
 
 Text APIs:
 
