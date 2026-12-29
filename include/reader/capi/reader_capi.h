@@ -195,6 +195,30 @@ READER_CAPI_EXPORT int64_t reader_book_id(const ReaderBook* book);
  */
 READER_CAPI_EXPORT char* reader_book_info_json(ReaderBook* book);
 
+/**
+ * @brief Detects the spoken language from several positions in the book.
+ *
+ * Heavy: loads the Whisper model and decodes excerpts from different parts of
+ * the audiobook. Uses the staged 3 -> 5 -> 10 excerpt consensus rules. When a
+ * language is reliably detected it is persisted on the book as "detected".
+ *
+ * JSON: {"language":"en","determined":true,"agreement":1.0,
+ *        "samplesAnalyzed":3,"languageSource":"detected"}.
+ * When undetermined, "language" is empty and "determined" is false.
+ *
+ * @return JSON string, or NULL on error (e.g. no model/audio configured).
+ */
+READER_CAPI_EXPORT char* reader_book_detect_language_json(ReaderBook* book);
+
+/**
+ * @brief Manually sets or resets the book's recognition language.
+ *
+ * Passing an empty string clears the override so auto-detection applies again.
+ * Non-empty codes are validated and stored lowercase with source "manual".
+ * Returns 1 on success, 0 on failure (unknown language code, invalid book).
+ */
+READER_CAPI_EXPORT int reader_book_set_language(ReaderBook* book, const char* language);
+
 /// Imports a text file (relative to bookDir or absolute).
 /// JSON: {"imported":b,"unchanged":b,"contentHash":"...","nodeCount":n,
 ///        "tokenCount":n,"displayLength":n}.

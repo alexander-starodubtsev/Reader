@@ -3,6 +3,7 @@
 #include "JsonWriter.hpp"
 #include "reader/App/BookSession.hpp"
 #include "reader/App/JobScheduler.hpp"
+#include "reader/App/LanguageDetection.hpp"
 #include "reader/App/LibraryService.hpp"
 #include "reader/App/PlaybackController.hpp"
 #include "reader/App/SyncOrchestrator.hpp"
@@ -10,9 +11,12 @@
 #include "reader/App/Transcriber.hpp"
 #include "reader/Logging/logging.hpp"
 
+#include "whisper.h"
+
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -22,6 +26,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -65,6 +70,19 @@ char* copyString(const std::string& text) {
 
 std::string safe(const char* value) {
     return value != nullptr ? std::string(value) : std::string();
+}
+
+std::string normalizeLanguageCode(const std::string& language) {
+    if (language.empty()) {
+        return {};
+    }
+    std::string code = language;
+    std::transform(code.begin(), code.end(), code.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (whisper_lang_id(code.c_str()) < 0) {
+        throw std::invalid_argument("Unknown language code: '" + language + "'");
+    }
+    return code;
 }
 
 void ensureLogging() {
@@ -837,8 +855,60 @@ char* reader_book_info_json(ReaderBook* book) {
         out += ",\"document\":";
         out += document ? documentJson(*document) : "null";
         out += ",\"anchorCount\":" + std::to_string(session.sync().anchors().count());
+        out += ",\"language\":" + capi_json::quote(session.loadLanguage());
+        out += ",\"languageSource\":" + capi_json::quote(session.loadLanguageSource());
         out += "}";
         return copyString(out);
+    });
+}
+
+char* reader_book_detect_language_json(ReaderBook* book) {
+    return guard("reader_book_detect_language_json", [&]() -> char* {
+        if (book == nullptr || !book->session) {
+            throw std::runtime_error("book is null");
+        }
+        if (book->engine == nullptr || book->engine->modelPath.empty()) {
+            throw std::runtime_error("sync model path is not configured");
+        }
+        auto* audio = book->session->audio();
+        if (audio == nullptr) {
+            throw std::runtime_error("audio metadata is not prepared");
+        }
+        const LanguageDetectionResult detection =
+            detectBookLanguage(*audio, book->engine->modelPath);
+        if (detection.determined && !detection.language.empty()) {
+            book->session->saveLanguage(detection.language, "detected");
+            if (book->engine->orchestrator != nullptr) {
+                book->engine->orchestrator->refreshBook(book->session->bookDir());
+            }
+        }
+        std::string out = "{";
+        out += "\"language\":" + capi_json::quote(detection.language);
+        out += ",\"determined\":" + std::string(capi_json::boolean(detection.determined));
+        out += ",\"agreement\":" + capi_json::number(detection.agreement);
+        out += ",\"samplesAnalyzed\":" + std::to_string(detection.samplesAnalyzed);
+        out += ",\"languageSource\":";
+        out += capi_json::quote(book->session->loadLanguageSource());
+        out += "}";
+        return copyString(out);
+    });
+}
+
+int reader_book_set_language(ReaderBook* book, const char* language) {
+    return guard("reader_book_set_language", [&]() -> int {
+        if (book == nullptr || !book->session) {
+            throw std::runtime_error("book is null");
+        }
+        const std::string normalized = normalizeLanguageCode(safe(language));
+        if (normalized.empty()) {
+            book->session->saveLanguage("", "");
+        } else {
+            book->session->saveLanguage(normalized, "manual");
+        }
+        if (book->engine != nullptr && book->engine->orchestrator != nullptr) {
+            book->engine->orchestrator->refreshBook(book->session->bookDir());
+        }
+        return 1;
     });
 }
 

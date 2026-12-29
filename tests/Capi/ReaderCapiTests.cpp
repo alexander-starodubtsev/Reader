@@ -264,6 +264,37 @@ TEST_F(ReaderCapiTest, SyncProgressAndFocusApisAreOrchestratorBacked) {
     reader_engine_destroy(engine);
 }
 
+TEST_F(ReaderCapiTest, BookLanguageCanBeSetValidatedAndReset) {
+    ReaderEngine* engine = makeEngine();
+    ASSERT_NE(engine, nullptr) << reader_last_error();
+    ReaderBook* book = reader_book_open_dir(engine, bookDir.string().c_str(), "", "");
+    ASSERT_NE(book, nullptr) << reader_last_error();
+
+    std::string info = take(reader_book_info_json(book));
+    EXPECT_NE(info.find("\"language\":\"\""), std::string::npos) << info;
+
+    EXPECT_EQ(reader_book_set_language(book, "RU"), 1);
+    info = take(reader_book_info_json(book));
+    EXPECT_NE(info.find("\"language\":\"ru\""), std::string::npos) << info;
+    EXPECT_NE(info.find("\"languageSource\":\"manual\""), std::string::npos) << info;
+
+    EXPECT_EQ(reader_book_set_language(book, "xx"), 0);
+    EXPECT_NE(std::string(reader_last_error()).find("Unknown language"), std::string::npos);
+    info = take(reader_book_info_json(book));
+    EXPECT_NE(info.find("\"language\":\"ru\""), std::string::npos) << info;
+
+    EXPECT_EQ(reader_book_set_language(book, ""), 1);
+    info = take(reader_book_info_json(book));
+    EXPECT_NE(info.find("\"language\":\"\""), std::string::npos) << info;
+
+    // Detection without a configured model fails cleanly.
+    EXPECT_EQ(take(reader_book_detect_language_json(book)).rfind("<null:", 0), 0);
+    EXPECT_NE(std::string(reader_last_error()).find("model"), std::string::npos);
+
+    reader_book_close(book);
+    reader_engine_destroy(engine);
+}
+
 TEST_F(ReaderCapiTest, PlatformPowerStateIsReportedAndGatesBackground) {
     ReaderEngineConfig config{};
     config.library_db_path = libraryDbPath.c_str();
