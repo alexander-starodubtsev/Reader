@@ -1,5 +1,6 @@
 #include "reader/App/SyncPipeline.hpp"
 
+#include "reader/App/LanguageDetection.hpp"
 #include "reader/Audio/Decoder.hpp"
 #include "reader/Logging/logging.hpp"
 
@@ -29,8 +30,8 @@ std::string resolveModelVersion(const SyncPipeline::Config& config) {
     return "default";
 }
 
-std::string resolveLanguageKey(const SyncPipeline::Config& config) {
-    return config.language.empty() ? "auto" : config.language;
+std::string resolveLanguageKey(const std::string& language) {
+    return language.empty() ? "auto" : language;
 }
 
 SyncPipeline::TranscriberFactory checkedFactory(SyncPipeline::TranscriberFactory factory) {
@@ -74,6 +75,8 @@ struct SyncPipeline::Impl : std::enable_shared_from_this<SyncPipeline::Impl> {
 
     mutable std::mutex fingerprintMutex;
     std::string fingerprint;
+
+    mutable std::mutex languageMutex;
 
     Impl(JobScheduler& schedulerRef, BookSession& sessionRef, Config cfg,
          TranscriberFactory factory)
@@ -165,11 +168,44 @@ struct SyncPipeline::Impl : std::enable_shared_from_this<SyncPipeline::Impl> {
         return fnvHex(hash);
     }
 
-    TranscriptCacheKey cacheKey(double startSeconds, double endSeconds) {
+    /// Resolves the per-book language: saved choice/detection first, then the
+    /// global config override, then multi-position auto-detection.
+    std::string effectiveLanguage() {
+        std::lock_guard<std::mutex> lock(languageMutex);
+        std::string language = session.loadLanguage();
+        if (!language.empty()) {
+            return language;
+        }
+        if (!config.language.empty()) {
+            return config.language;
+        }
+        auto* audio = session.audio();
+        if (audio == nullptr) {
+            return {};
+        }
+        if (config.modelPath.empty() || !std::filesystem::exists(config.modelPath)) {
+            // No real model path (e.g. a fake/injected transcriber): let the
+            // transcriber use its own fallback detection.
+            return {};
+        }
+        auto logger = Logging::Get();
+        const LanguageDetectionResult detection = detectBookLanguage(*audio, config.modelPath);
+        if (detection.determined && !detection.language.empty()) {
+            session.saveLanguage(detection.language, "detected");
+            logger->info("Auto-detected book language: '{}' (agreement={:.2f}, samples={})",
+                         detection.language, detection.agreement, detection.samplesAnalyzed);
+            return detection.language;
+        }
+        throw std::runtime_error(
+            "Could not reliably determine the audiobook language; please choose it manually.");
+    }
+
+    TranscriptCacheKey cacheKey(double startSeconds, double endSeconds,
+                                const std::string& language) {
         TranscriptCacheKey key;
         key.contentHash = contentHash(startSeconds, endSeconds);
         key.model = modelVersion;
-        key.language = resolveLanguageKey(config);
+        key.language = resolveLanguageKey(language);
         key.optionsHash = config.optionsHash;
         key.chunkStartSeconds = startSeconds;
         key.chunkEndSeconds = endSeconds;
@@ -214,7 +250,8 @@ struct SyncPipeline::Impl : std::enable_shared_from_this<SyncPipeline::Impl> {
         }
 
         TranscriptResult transcript;
-        const TranscriptCacheKey key = cacheKey(startSeconds, endSeconds);
+        const std::string language = effectiveLanguage();
+        const TranscriptCacheKey key = cacheKey(startSeconds, endSeconds, language);
         auto cached = sync.transcripts().get(key);
         if (cached.has_value()) {
             transcript = std::move(*cached);
@@ -226,7 +263,7 @@ struct SyncPipeline::Impl : std::enable_shared_from_this<SyncPipeline::Impl> {
                 transcript.noSpeech = true;
             } else {
                 auto lease = pool->acquire();
-                lease->setLanguage(config.language);
+                lease->setLanguage(language);
                 transcript = lease->transcribe(samples, startSeconds);
             }
 
@@ -234,7 +271,7 @@ struct SyncPipeline::Impl : std::enable_shared_from_this<SyncPipeline::Impl> {
             transcript.chunkEndSeconds = endSeconds;
             transcript.model = modelVersion;
             if (transcript.language.empty()) {
-                transcript.language = resolveLanguageKey(config);
+                transcript.language = resolveLanguageKey(language);
             }
             sync.transcripts().put(key, transcript);
         }

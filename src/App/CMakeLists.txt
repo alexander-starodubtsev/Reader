@@ -1,6 +1,7 @@
 add_library(reader_app STATIC
     BookSession.cpp
     JobScheduler.cpp
+    LanguageDetection.cpp
     LibraryService.cpp
     PlaybackController.cpp
     SyncOrchestrator.cpp

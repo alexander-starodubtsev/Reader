@@ -53,6 +53,9 @@ class BookSession {
     /// Key in `book_meta` used for the last text position, "listen" for audio.
     static constexpr const char* kKeyTextPosition = "reader.text_position";
     static constexpr const char* kKeyListen = "listen";
+    /// Book language override/detection stored in `book_meta`.
+    static constexpr const char* kKeyLanguage = "reader.language";
+    static constexpr const char* kKeyLanguageSource = "reader.language_source";
 
     using Listener = std::function<void(const BookEvent&)>;
 
@@ -119,6 +122,19 @@ class BookSession {
 
     void saveAudioPosition(double seconds);
     double loadAudioPosition() const;
+
+    // ---- Language -------------------------------------------------------
+
+    /// Returns the persisted book language code (empty = not chosen/detected).
+    std::string loadLanguage() const;
+    /// Returns how the language was set: "detected", "manual", or empty.
+    std::string loadLanguageSource() const;
+    /**
+     * @brief Persists the book language and its origin ("detected"/"manual").
+     *
+     * Empty @p language clears the stored language and source.
+     */
+    void saveLanguage(const std::string& language, const std::string& source = "manual");
 
     // ---- Events ---------------------------------------------------------
 

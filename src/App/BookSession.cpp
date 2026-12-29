@@ -225,6 +225,47 @@ double BookSession::loadAudioPosition() const {
 }
 
 // ===========================================================================
+// Language
+// ===========================================================================
+
+namespace {
+
+std::string loadBookMeta(BookStore& store, const char* key) {
+    std::string value;
+    {
+        const std::string keyStr = key;
+        auto lock = store.lock();
+        store.db() << "SELECT value FROM book_meta WHERE key = ?;" << keyStr >>
+            [&](std::string stored) { value = std::move(stored); };
+    }
+    return value;
+}
+
+void saveBookMeta(BookStore& store, const char* key, const std::string& value) {
+    const std::string keyStr = key;
+    auto lock = store.lock();
+    store.db() << "INSERT OR REPLACE INTO book_meta(key, value) VALUES(?, ?);" << keyStr << value;
+}
+
+} // namespace
+
+std::string BookSession::loadLanguage() const { return loadBookMeta(*store_, kKeyLanguage); }
+
+std::string BookSession::loadLanguageSource() const {
+    return loadBookMeta(*store_, kKeyLanguageSource);
+}
+
+void BookSession::saveLanguage(const std::string& language, const std::string& source) {
+    if (language.empty()) {
+        saveBookMeta(*store_, kKeyLanguage, "");
+        saveBookMeta(*store_, kKeyLanguageSource, "");
+        return;
+    }
+    saveBookMeta(*store_, kKeyLanguage, language);
+    saveBookMeta(*store_, kKeyLanguageSource, source);
+}
+
+// ===========================================================================
 // Events
 // ===========================================================================
 

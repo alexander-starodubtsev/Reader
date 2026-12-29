@@ -194,8 +194,9 @@ struct SyncOrchestrator::Impl : std::enable_shared_from_this<SyncOrchestrator::I
         if (state.session->audio() != nullptr) {
             audioFp = state.pipeline->audioFingerprint();
         }
-        const std::string signature =
-            audioFp + "|" + config.sync.modelVersion + "|" + config.sync.language + "|" + textHash;
+        const std::string signature = audioFp + "|" + config.sync.modelVersion + "|" +
+                                      config.sync.language + "|" + state.session->loadLanguage() +
+                                      "|" + textHash;
         const std::string key =
             "orchestrator.signature:" + std::to_string(config.sync.algorithmVersion);
         auto& coverage = state.session->sync().coverage();
