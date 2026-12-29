@@ -20,9 +20,11 @@ struct MockToken {
 /// AudioTranscriber и проверяют записанные вызовы после.
 struct State {
     // ---------- Управление поведением ----------
-    bool init_should_fail = false;      // whisper_init_from_file_with_params -> nullptr
-    int pcm_to_mel_result = 0;          // 0 = успех, !=0 = ошибка
-    int lang_auto_detect_id = 0;        // id языка, который "определит" Whisper (0 = "en")
+    bool init_should_fail = false; // whisper_init_from_file_with_params -> nullptr
+    int pcm_to_mel_result = 0;     // 0 = успех, !=0 = ошибка
+    int lang_auto_detect_id = 0;   // id языка, который "определит" Whisper (0 = "en")
+    /// Optional per-call sequence for language detection (overrides id).
+    std::vector<int> lang_auto_detect_sequence;
     bool lang_str_returns_null = false; // whisper_lang_str -> nullptr
     int full_result = 0;                // 0 = успех, !=0 = ошибка
     std::vector<std::string> segments;  // тексты сегментов, возвращаемые whisper_full_*

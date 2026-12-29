@@ -438,3 +438,103 @@ TEST_F(AudioTranscriberTest, DetailedTranscriptionPropagatesWhisperFailure) {
     AudioTranscriber at("/m.bin");
     EXPECT_THROW(at.transcribeSamplesDetailed({0.1F}, 0.0), std::runtime_error);
 }
+
+// ===========================================================================
+// Multi-sample language detection
+// ===========================================================================
+
+TEST_F(AudioTranscriberTest, DetectLanguageDeclaresAfterThreeUnanimousSamples) {
+    auto& s = mock_whisper::state();
+    s.lang_auto_detect_sequence = {1, 1, 1}; // ru
+    const std::vector<std::vector<float>> samples = {{0.1F}, {0.2F}, {0.3F}, {0.4F}, {0.5F},
+                                                     {0.6F}, {0.7F}, {0.8F}, {0.9F}, {1.0F}};
+
+    AudioTranscriber at("/m.bin");
+    const auto result = at.detectLanguage(samples);
+
+    EXPECT_TRUE(result.determined);
+    EXPECT_EQ(result.language, "ru");
+    EXPECT_DOUBLE_EQ(result.agreement, 1.0);
+    EXPECT_EQ(result.samplesAnalyzed, 3U);
+    EXPECT_EQ(s.lang_auto_detect_calls, 3);
+    EXPECT_EQ(s.pcm_to_mel_calls, 3);
+    EXPECT_EQ(at.getLanguage(), ""); // detection does not change active language
+}
+
+TEST_F(AudioTranscriberTest, DetectLanguageUsesFiveSamplesForEightyPercent) {
+    auto& s = mock_whisper::state();
+    // 3 samples disagree; at 5 samples 4/5 = 80% agree on en.
+    s.lang_auto_detect_sequence = {0, 1, 0, 0, 0};
+    const std::vector<std::vector<float>> samples = {{0.1F}, {0.2F}, {0.3F},
+                                                     {0.4F}, {0.5F}, {0.6F}};
+
+    AudioTranscriber at("/m.bin");
+    const auto result = at.detectLanguage(samples);
+
+    EXPECT_TRUE(result.determined);
+    EXPECT_EQ(result.language, "en");
+    EXPECT_DOUBLE_EQ(result.agreement, 0.8);
+    EXPECT_EQ(result.samplesAnalyzed, 5U);
+    EXPECT_EQ(s.lang_auto_detect_calls, 5);
+}
+
+TEST_F(AudioTranscriberTest, DetectLanguageUsesTenSamplesForEightyPercent) {
+    auto& s = mock_whisper::state();
+    // 3 samples disagree, 5 samples fall under 80%, 10 samples reach 8/10.
+    s.lang_auto_detect_sequence = {2, 2, 0, 2, 0, 2, 2, 2, 2, 2};
+    std::vector<std::vector<float>> samples(10);
+    for (auto& sample : samples) {
+        sample = {0.1F};
+    }
+
+    AudioTranscriber at("/m.bin");
+    const auto result = at.detectLanguage(samples);
+
+    EXPECT_TRUE(result.determined);
+    EXPECT_EQ(result.language, "de"); // id 2
+    EXPECT_DOUBLE_EQ(result.agreement, 0.8);
+    EXPECT_EQ(result.samplesAnalyzed, 10U);
+    EXPECT_EQ(s.lang_auto_detect_calls, 10);
+}
+
+TEST_F(AudioTranscriberTest, DetectLanguageReportsUndeterminedBelowEightyPercent) {
+    auto& s = mock_whisper::state();
+    s.lang_auto_detect_sequence = {0, 1, 2, 0, 1, 2, 0, 1, 2, 0}; // max 4/10
+    std::vector<std::vector<float>> samples(10);
+    for (auto& sample : samples) {
+        sample = {0.1F};
+    }
+
+    AudioTranscriber at("/m.bin");
+    const auto result = at.detectLanguage(samples);
+
+    EXPECT_FALSE(result.determined);
+    EXPECT_EQ(result.language, "");
+    EXPECT_EQ(result.samplesAnalyzed, 10U);
+    EXPECT_LT(result.agreement, 0.8);
+    EXPECT_EQ(s.lang_auto_detect_calls, 10);
+}
+
+TEST_F(AudioTranscriberTest, DetectLanguageStopsAtAvailableSamples) {
+    auto& s = mock_whisper::state();
+    s.lang_auto_detect_sequence = {0, 1, 0, 0}; // 4 samples, 3/4 = 75%
+    const std::vector<std::vector<float>> samples = {{0.1F}, {0.2F}, {0.3F}, {0.4F}};
+
+    AudioTranscriber at("/m.bin");
+    const auto result = at.detectLanguage(samples);
+
+    EXPECT_FALSE(result.determined);
+    EXPECT_EQ(result.language, "");
+    EXPECT_EQ(result.samplesAnalyzed, 4U);
+    EXPECT_EQ(s.lang_auto_detect_calls, 4);
+}
+
+TEST_F(AudioTranscriberTest, DetectLanguageEmptyInputDoesNotCallWhisper) {
+    AudioTranscriber at("/m.bin");
+    const auto result = at.detectLanguage({{}, {}});
+    EXPECT_FALSE(result.determined);
+    EXPECT_EQ(result.language, "");
+    EXPECT_EQ(result.samplesAnalyzed, 0U);
+    EXPECT_EQ(mock_whisper::state().pcm_to_mel_calls, 0);
+    EXPECT_EQ(mock_whisper::state().lang_auto_detect_calls, 0);
+}

@@ -1,5 +1,6 @@
 #include "mock_whisper.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace mock_whisper {
@@ -97,8 +98,14 @@ int whisper_pcm_to_mel(struct whisper_context* /*ctx*/, const float* /*samples*/
 
 int whisper_lang_auto_detect(struct whisper_context* /*ctx*/, int /*offset_ms*/, int /*n_threads*/,
                              float* /*lang_probs*/) {
-    mock_whisper::state().lang_auto_detect_calls++;
-    return mock_whisper::state().lang_auto_detect_id;
+    auto& s = mock_whisper::state();
+    const int callIndex = s.lang_auto_detect_calls++;
+    if (!s.lang_auto_detect_sequence.empty()) {
+        const size_t index =
+            std::min(static_cast<size_t>(callIndex), s.lang_auto_detect_sequence.size() - 1);
+        return s.lang_auto_detect_sequence[index];
+    }
+    return s.lang_auto_detect_id;
 }
 
 const char* whisper_lang_str(int id) {

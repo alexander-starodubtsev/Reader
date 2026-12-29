@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iterator>
 #include <stdexcept>
 #include <thread>
 
@@ -73,9 +74,9 @@ class AudioTranscriber::Impl {
         }
     }
 
-    /// Runs Whisper's language-detection head over @p samples and returns
+    /// Runs Whisper's language-detection head over one excerpt and returns
     /// the detected ISO-639-1 code, or throws on failure.
-    std::string detectLanguage(const std::vector<float>& samples) const {
+    std::string detectLanguageSample(const std::vector<float>& samples) const {
         auto logger = Logging::Get();
         const int threads = whisperThreads();
 
@@ -97,18 +98,101 @@ class AudioTranscriber::Impl {
         const char* lang_str = whisper_lang_str(lang_id);
         return (lang_str != nullptr) ? std::string(lang_str) : std::string();
     }
+
     /// Ensures the active language is known, auto-detecting on first use.
     void ensureLanguage(const std::vector<float>& samples) {
         if (!language.empty()) {
             return;
         }
         auto logger = Logging::Get();
-        const std::string detected = detectLanguage(samples);
-        if (detected.empty()) {
+        const LanguageDetectionResult detection = detectLanguageFromSamples({samples});
+        if (!detection.determined || detection.language.empty()) {
             throw std::runtime_error("Language auto-detection returned empty result.");
         }
-        language = detected;
-        logger->info("Auto-detected language: '{}'", language);
+        language = detection.language;
+        logger->info("Auto-detected language: '{}' (agreement={:.2f}, samples={})", language,
+                     detection.agreement, detection.samplesAnalyzed);
+    }
+
+    /// Multi-excerpt staged consensus detection (3 unanimous, then 80% of 5,
+    /// then 80% of 10). Returns an undetermined result when consensus fails.
+    LanguageDetectionResult
+    detectLanguageFromSamples(const std::vector<std::vector<float>>& samples) const {
+        LanguageDetectionResult result;
+        std::vector<std::string> detected;
+        std::size_t next = 0;
+
+        auto addNext = [&]() -> bool {
+            while (next < samples.size() && samples[next].empty()) {
+                ++next;
+            }
+            if (next >= samples.size()) {
+                return false;
+            }
+            detected.push_back(detectLanguageSample(samples[next]));
+            ++next;
+            return true;
+        };
+
+        auto summarize = [&](bool unanimousRequired) -> LanguageDetectionResult {
+            LanguageDetectionResult current;
+            current.samplesAnalyzed = detected.size();
+            if (detected.empty()) {
+                return current;
+            }
+            std::string best;
+            std::size_t bestCount = 0;
+            for (const auto& code : detected) {
+                if (code.empty()) {
+                    continue;
+                }
+                const std::size_t count =
+                    static_cast<std::size_t>(std::count(detected.begin(), detected.end(), code));
+                if (count > bestCount) {
+                    best = code;
+                    bestCount = count;
+                }
+            }
+            if (bestCount > 0) {
+                current.agreement =
+                    static_cast<double>(bestCount) / static_cast<double>(detected.size());
+            }
+            const bool unanimous = bestCount == detected.size() && !best.empty();
+            const bool eightyPercent = bestCount > 0 && bestCount * 5 >= detected.size() * 4;
+            if ((unanimousRequired && unanimous) || (!unanimousRequired && eightyPercent)) {
+                current.language = best;
+                current.determined = true;
+            }
+            return current;
+        };
+
+        constexpr std::size_t kStages[] = {3, 5, 10};
+        for (std::size_t stage = 0; stage < std::size(kStages); ++stage) {
+            const std::size_t target = kStages[stage];
+            bool exhausted = false;
+            while (detected.size() < target) {
+                if (!addNext()) {
+                    exhausted = true;
+                    break;
+                }
+            }
+
+            if (detected.empty()) {
+                break;
+            }
+
+            const bool atTarget = detected.size() == target && !exhausted;
+            if (atTarget || exhausted) {
+                const bool requireUnanimous = stage == 0;
+                LanguageDetectionResult current = summarize(requireUnanimous);
+                if (current.determined || exhausted || stage == 2) {
+                    return current;
+                }
+            }
+        }
+
+        result.samplesAnalyzed = detected.size();
+        return summarize(false);
     }
 
     /// Runs Whisper with the shared decoding configuration. When
@@ -162,6 +246,11 @@ void AudioTranscriber::changeLanguage(const std::string& language) {
 
     pImpl->language = normalizeLanguage(language);
     logger->info("Language set manually: '{}'", pImpl->language);
+}
+
+LanguageDetectionResult
+AudioTranscriber::detectLanguage(const std::vector<std::vector<float>>& samples) {
+    return pImpl->detectLanguageFromSamples(samples);
 }
 
 std::string AudioTranscriber::transcribeSamples(const std::vector<float>& samples) {

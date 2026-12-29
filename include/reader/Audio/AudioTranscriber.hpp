@@ -9,9 +9,24 @@
 
 #include "reader/Sync/Transcript.hpp"
 
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <vector>
+
+/**
+ * @brief Result of multi-sample language detection.
+ */
+struct LanguageDetectionResult {
+    /// Detected ISO-639-1 language code, or empty if detection was inconclusive.
+    std::string language;
+    /// True when a language was selected with the required consensus.
+    bool determined = false;
+    /// Fraction of analyzed samples that agreed on @ref language (0..1).
+    double agreement = 0.0;
+    /// Number of audio samples examined before deciding.
+    std::size_t samplesAnalyzed = 0;
+};
 
 /**
  * @brief Provides audio transcription using the Whisper speech recognition model.
@@ -22,7 +37,11 @@
  * The transcription language is stored inside the object. On the first
  * call to transcribeSamples() (or the first call after changeLanguage(""))
  * it is auto-detected from the audio and cached for subsequent calls.
- * The caller may override it at any time via changeLanguage().
+ * For reliable audiobook detection, callers should pass excerpts from
+ * different positions to detectLanguage(); the first few minutes of an
+ * audiobook are often music or a title that is ambiguous across languages.
+ * The caller may override the detected language at any time via
+ * changeLanguage().
  *
  * Uses the PImpl idiom to hide implementation details.
  */
@@ -74,6 +93,28 @@ class AudioTranscriber {
      *         processing fails.
      */
     std::string transcribeSamples(const std::vector<float>& samples);
+
+    /**
+     * @brief Detects the most likely language from several audio excerpts.
+     *
+     * Excerpts should come from different positions in the audiobook (not
+     * just the opening minute). Detection proceeds in stages:
+     * - 3 excerpts: declare immediately if all three agree;
+     * - up to 5 excerpts: declare if at least 80% agree;
+     * - up to 10 excerpts: declare if at least 80% agree;
+     * - otherwise return an empty language with @c determined == false.
+     *
+     * This method does not change the active transcription language; use
+     * changeLanguage() with the returned code when detection succeeds.
+     *
+     * @param samples Audio excerpts (each 16 kHz, mono, float in [-1, 1]).
+     *                Empty excerpts are ignored.
+     *
+     * @return Detection result; @c language is empty when inconclusive.
+     *
+     * @throws std::runtime_error If Whisper fails while analyzing an excerpt.
+     */
+    LanguageDetectionResult detectLanguage(const std::vector<std::vector<float>>& samples);
 
     /**
      * @brief Transcribes samples and returns structured timestamps/tokens.
