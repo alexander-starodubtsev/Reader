@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:reader_ui/app.dart';
@@ -12,20 +14,37 @@ Future<void> _disposeApp(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 50));
 }
 
+String _makeBookDir(String name) {
+  final root = Directory.systemTemp.createTempSync('reader_ui_book_');
+  addTearDown(() {
+    if (root.existsSync()) {
+      root.deleteSync(recursive: true);
+    }
+  });
+  final dir = Directory('${root.path}/$name')..createSync();
+  File('${dir.path}/audio.mp3').writeAsStringSync('');
+  return dir.path;
+}
+
 void main() {
   testWidgets('empty library shows onboarding and adds a book', (tester) async {
+    final bookDir = _makeBookDir('Dune');
     final backend = FakeBackend();
-    await tester.pumpWidget(ReaderApp(backend: backend));
+    await tester.pumpWidget(ReaderApp(
+      backend: backend,
+      pickDirectoryFn: ({String? dialogTitle}) async => bookDir,
+    ));
     await tester.pumpAndSettle();
 
     expect(find.text('Your shelf is empty'), findsOneWidget);
 
     await tester.tap(find.text('Add book').last);
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Book folder path'),
-      '/books/dune',
-    );
+    expect(find.byKey(const Key('add-text-book-file-option')), findsOneWidget);
+    expect(find.byKey(const Key('add-audio-book-folder-option')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('add-audio-book-folder-option')));
+    await tester.pumpAndSettle();
+    expect(find.text(bookDir), findsOneWidget);
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Title (optional)'),
       'Dune',
@@ -34,7 +53,7 @@ void main() {
       find.widgetWithText(TextFormField, 'Author (optional)'),
       'Frank Herbert',
     );
-    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Add audio book'));
     await tester.pumpAndSettle();
 
     // A language confirmation dialog is shown after adding a book.
@@ -46,24 +65,26 @@ void main() {
     expect(find.text('Dune'), findsOneWidget);
     expect(find.text('Frank Herbert'), findsOneWidget);
     expect(find.text('1 book on your shelf'), findsOneWidget);
-    expect((await backend.listBooks()).single.bookDir, '/books/dune');
+    expect((await backend.listBooks()).single.bookDir, bookDir);
 
     await _disposeApp(tester);
   });
 
   testWidgets('added book language can be changed from the dialog',
       (tester) async {
+    final bookDir = _makeBookDir('ru-book');
     final backend = FakeBackend();
-    await tester.pumpWidget(ReaderApp(backend: backend));
+    await tester.pumpWidget(ReaderApp(
+      backend: backend,
+      pickDirectoryFn: ({String? dialogTitle}) async => bookDir,
+    ));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Add book').last);
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Book folder path'),
-      '/books/ru-book',
-    );
-    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.tap(find.byKey(const Key('add-audio-book-folder-option')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add audio book'));
     await tester.pumpAndSettle();
 
     expect(find.text('Language detected'), findsOneWidget);
@@ -88,19 +109,21 @@ void main() {
   });
 
   testWidgets('undetermined language offers manual selection', (tester) async {
+    final bookDir = _makeBookDir('mystery');
     final backend = FakeBackend()
       ..addBookDetectionDetermined = false
       ..addBookDetectedLanguage = '';
-    await tester.pumpWidget(ReaderApp(backend: backend));
+    await tester.pumpWidget(ReaderApp(
+      backend: backend,
+      pickDirectoryFn: ({String? dialogTitle}) async => bookDir,
+    ));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Add book').last);
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Book folder path'),
-      '/books/mystery',
-    );
-    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.tap(find.byKey(const Key('add-audio-book-folder-option')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add audio book'));
     await tester.pumpAndSettle();
 
     expect(find.text('Language not detected'), findsOneWidget);
@@ -117,6 +140,172 @@ void main() {
     final book = (await backend.listBooks()).single;
     final opened = await backend.openBook(book.id);
     expect((await opened.info()).language, 'de');
+    await _disposeApp(tester);
+  });
+
+  testWidgets('adds every audiobook subfolder from a selected folder',
+      (tester) async {
+    final temp = Directory.systemTemp.createTempSync('reader_ui_books_');
+    addTearDown(() {
+      if (temp.existsSync()) {
+        temp.deleteSync(recursive: true);
+      }
+    });
+    Directory('${temp.path}/Dune').createSync();
+    File('${temp.path}/Dune/audio.mp3').writeAsStringSync('');
+    Directory('${temp.path}/Mystery/nested').createSync(recursive: true);
+    File('${temp.path}/Mystery/nested/book.mp3').writeAsStringSync('');
+    Directory('${temp.path}/Empty').createSync();
+    File('${temp.path}/README.md').writeAsStringSync('');
+
+    final backend = FakeBackend();
+    await tester.pumpWidget(ReaderApp(
+      backend: backend,
+      pickDirectoryFn: ({String? dialogTitle}) async => temp.path,
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add book').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-audio-book-collection-option')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Select audiobooks to add'), findsOneWidget);
+    expect(find.textContaining('Found 2 audiobooks'), findsOneWidget);
+    expect(find.text('Dune'), findsOneWidget);
+    expect(find.text('Mystery'), findsOneWidget);
+    expect(find.text('Empty'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('book-folder-option-1')));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'Add 1 audiobook'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Add 1 audiobook'));
+    await tester.pumpAndSettle();
+
+    final books = await backend.listBooks();
+    expect(books, hasLength(1));
+    expect(books.single.bookDir, '${temp.path}/Dune');
+    expect(find.text('Added 1 audiobook to the shelf'), findsOneWidget);
+
+    await _disposeApp(tester);
+  });
+
+  testWidgets('adds a text book from a file', (tester) async {
+    final temp = Directory.systemTemp.createTempSync('reader_ui_text_book_');
+    addTearDown(() {
+      if (temp.existsSync()) {
+        temp.deleteSync(recursive: true);
+      }
+    });
+    final file = File('${temp.path}/My Book.epub')..writeAsStringSync('');
+
+    final backend = FakeBackend();
+    await tester.pumpWidget(ReaderApp(
+      backend: backend,
+      pickFileFn: ({
+        String? dialogTitle,
+        List<String>? allowedExtensions,
+      }) async =>
+          file.path,
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add book').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-text-book-file-option')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add a book'), findsOneWidget);
+    expect(find.text(file.path), findsOneWidget);
+    await tester.tap(find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.widgetWithText(FilledButton, 'Add book'),
+    ));
+    await tester.pumpAndSettle();
+
+    // Text-only books have no language detection dialog.
+    expect(find.text('Language detected'), findsNothing);
+    final books = await backend.listBooks();
+    expect(books, hasLength(1));
+    expect(books.single.title, 'My Book');
+    expect(books.single.textPath, file.path);
+    expect(books.single.textFormat, 'epub');
+    final opened = await backend.openBook(books.single.id);
+    expect((await opened.info()).hasAudio, isFalse);
+    expect(find.text('My Book'), findsOneWidget);
+
+    await _disposeApp(tester);
+  });
+
+  testWidgets('recursively scans a folder for text books', (tester) async {
+    final temp = Directory.systemTemp.createTempSync('reader_ui_text_folder_');
+    addTearDown(() {
+      if (temp.existsSync()) {
+        temp.deleteSync(recursive: true);
+      }
+    });
+    Directory('${temp.path}/nested').createSync();
+    File('${temp.path}/First.txt').writeAsStringSync('');
+    File('${temp.path}/nested/Second.fb2').writeAsStringSync('');
+    File('${temp.path}/nested/cover.jpg').writeAsStringSync('');
+    File('${temp.path}/nested/audio.mp3').writeAsStringSync('');
+
+    final backend = FakeBackend();
+    await tester.pumpWidget(ReaderApp(
+      backend: backend,
+      pickDirectoryFn: ({String? dialogTitle}) async => temp.path,
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add book').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-text-book-folder-option')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Select books to add'), findsOneWidget);
+    expect(find.textContaining('Found 2 books'), findsOneWidget);
+    expect(find.text('First.txt'), findsOneWidget);
+    expect(find.text('Second.fb2'), findsOneWidget);
+    expect(find.text('audio.mp3'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('book-folder-option-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add 1 book'));
+    await tester.pumpAndSettle();
+
+    final books = await backend.listBooks();
+    expect(books, hasLength(1));
+    expect(books.single.title, 'First');
+    expect(books.single.textPath, '${temp.path}/First.txt');
+
+    await _disposeApp(tester);
+  });
+
+  testWidgets('audiobook collection rejects a folder with direct audio',
+      (tester) async {
+    final temp = Directory.systemTemp.createTempSync('reader_ui_audio_direct_');
+    addTearDown(() {
+      if (temp.existsSync()) {
+        temp.deleteSync(recursive: true);
+      }
+    });
+    File('${temp.path}/book.mp3').writeAsStringSync('');
+
+    final backend = FakeBackend();
+    await tester.pumpWidget(ReaderApp(
+      backend: backend,
+      pickDirectoryFn: ({String? dialogTitle}) async => temp.path,
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add book').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-audio-book-collection-option')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('contains audio files directly'), findsOneWidget);
+    expect(await backend.listBooks(), isEmpty);
+
     await _disposeApp(tester);
   });
 

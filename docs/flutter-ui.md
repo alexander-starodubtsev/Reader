@@ -9,12 +9,21 @@ the stable C ABI described in [`capi.md`](capi.md).
 Implemented vertical slice (G0/G1 base):
 
 - **Library shelf** (`lib/screens/library_screen.dart`): lists books from
-  `LibraryService`, adds a book by folder path/title/author, edits metadata,
-  removes from the registry, refreshes, and opens the reader. After adding a
-  book it detects the spoken language across several audio positions and shows
-  the detected language in a dialog where it can be changed manually (or chosen
-  when detection is undetermined); the choice is persisted per book and used by
-  sync.
+  `LibraryService`; adds text books and audiobooks separately; edits metadata;
+  removes from the registry; refreshes; and opens the reader.
+  - **Books** are TXT/FB2/EPUB files added through a native file picker, or
+    discovered recursively from a selected folder and chosen from a checklist.
+    Text-only books use a managed per-book cache folder under the library data
+    directory and store the original text file as their text source.
+  - **Audiobooks** are folders added through a native folder picker: one folder
+    is one audiobook (chapter subfolders are allowed), or a folder of immediate
+    audiobook subfolders can be scanned with a strict one-level structure and
+    chosen from a checklist. Folder-of-audiobooks mode rejects folders that
+    contain audio files directly.
+  - After adding one audiobook it detects the spoken language across several
+    audio positions and shows a dialog where it can be changed manually (or
+    chosen when detection is undetermined); collection imports detect each
+    book's language silently. The choice is persisted per book and used by sync.
 - **Reader view** (`lib/screens/reader_screen.dart`): loads paragraph/heading
   blocks from `BookSession`, renders them in a virtualized `ListView`, saves
   and restores the text position, offers text import (TXT/FB2/EPUB path), and
@@ -65,7 +74,8 @@ libraries for Android/iOS/desktop, and a third-party licenses screen.
 
 - A built `libreader_capi` (run `just test` or `cmake --build --preset tests`
   from the repository root first).
-- `flutter pub get` in `reader_ui/` (dependencies: `material_ui`, `ffi`).
+- `flutter pub get` in `reader_ui/` (dependencies: `material_ui`, `ffi`,
+  `file_picker`).
 
 Platform toolchains for running desktop/mobile apps: Linux desktop builds need
 GTK 3 development packages (`libgtk-3-dev`, `pkg-config`, ninja, clang/cmake);
@@ -112,10 +122,12 @@ Environment variables:
 | `READER_MODEL_PATH` | Whisper GGML model file; empty disables sync jobs. |
 | `READER_MODEL_LANGUAGE` | Recognition language; empty = auto-detect. |
 
-On first launch the shelf is empty; add a book folder containing audio files
-(and optionally a text file) by path. The reader will import a registered text
-source automatically, or you can import a TXT/FB2/EPUB file from the reader
-toolbar.
+On first launch the shelf is empty. Use **Add book** to add a text book file
+(TXT/FB2/EPUB) or recursively scan a folder for text books. Use **Add audiobook**
+to add one audio folder (with optional chapter subfolders), or **Add audiobooks
+from folder** to pick from the immediate subfolders of a collection folder. The
+reader imports a registered text source automatically, and you can also import
+a TXT/FB2/EPUB file from the reader toolbar.
 
 ## Layout
 
@@ -124,6 +136,8 @@ lib/
   main.dart                    app entry point (NativeBackend)
   app.dart                     Material 3 theme and root app
   backend.dart                 UI-facing backend + opened-book interfaces
+  book_scanner.dart            discovers book folders/audio/text files
+  directory_picker.dart        native folder picker abstraction (file_picker)
   models.dart                  JSON models for library/book/text/search/sync
   native/
     capi_bindings.dart         dart:ffi symbols, structs, typed wrapper
@@ -138,6 +152,7 @@ lib/
 test/
   fake_backend.dart            in-memory backend for widget tests
   widget_test.dart             shelf, reader, search, import, model tests
+  book_scanner_test.dart       folder/extension discovery tests
   native_backend_test.dart     real C API FFI integration (skips if not built)
 ```
 

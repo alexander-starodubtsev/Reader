@@ -1,13 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'backend.dart';
+import 'directory_picker.dart';
 import 'screens/library_screen.dart';
 
 /// Root Flutter application; the backend is injected so tests can use a fake.
 class ReaderApp extends StatelessWidget {
-  const ReaderApp({super.key, required this.backend});
+  const ReaderApp({
+    super.key,
+    required this.backend,
+    this.pickDirectoryFn,
+    this.pickFileFn,
+  });
 
   final ReaderBackend backend;
+  final DirectoryPicker? pickDirectoryFn;
+  final BookFilePicker? pickFileFn;
 
   @override
   Widget build(BuildContext context) {
@@ -17,7 +25,11 @@ class ReaderApp extends StatelessWidget {
       themeMode: ThemeMode.system,
       theme: _buildTheme(Brightness.light),
       darkTheme: _buildTheme(Brightness.dark),
-      home: LibraryScreen(backend: backend),
+      home: LibraryScreen(
+        backend: backend,
+        pickDirectoryFn: pickDirectoryFn ?? pickDirectory,
+        pickFileFn: pickFileFn ?? pickBookFile,
+      ),
     );
   }
 }

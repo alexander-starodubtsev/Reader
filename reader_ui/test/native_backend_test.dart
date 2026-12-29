@@ -151,4 +151,52 @@ void main() {
         : 'libreader_capi not built at $libraryPath (run just test or '
             'cmake --build --preset tests first)',
   );
+
+  test(
+    'native backend adds a text-only book from a file',
+    () async {
+      final tempDir = Directory.systemTemp.createTempSync('reader_ffi_text_');
+      addTearDown(() {
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
+        }
+      });
+      final textFile = File('${tempDir.path}/My Story.txt')
+        ..writeAsStringSync('Alpha bravo charlie. Delta echo foxtrot.');
+      final canonical = textFile.resolveSymbolicLinksSync();
+
+      final backend = NativeBackend(
+        libraryDbPath: '${tempDir.path}/library.db',
+        libraryPath: libraryPath,
+        workerCount: 1,
+        maxTranscribers: 1,
+      );
+      addTearDown(backend.dispose);
+
+      final added = await backend.addTextBook(textFile.path);
+      expect(added.id, greaterThan(0));
+      expect(added.title, 'My Story');
+      expect(added.textPath, canonical);
+      expect(added.bookDir, isNot(tempDir.path));
+
+      final listed = await backend.listBooks();
+      expect(listed.single.id, added.id);
+      expect(listed.single.textPath, canonical);
+
+      final book = await backend.openBook(added.id);
+      final info = await book.info();
+      expect(info.hasText, isTrue);
+      expect(info.hasAudio, isFalse);
+      final blocks = await book.blocks();
+      expect(
+        blocks.map((block) => block.text).join('\n'),
+        contains('Alpha bravo charlie.'),
+      );
+      await book.close();
+    },
+    skip: hasNativeLibrary
+        ? false
+        : 'libreader_capi not built at $libraryPath (run just test or '
+            'cmake --build --preset tests first)',
+  );
 }

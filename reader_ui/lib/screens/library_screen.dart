@@ -1,15 +1,24 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../backend.dart';
+import '../book_scanner.dart';
+import '../directory_picker.dart';
 import '../languages.dart';
 import '../models.dart';
 import 'reader_screen.dart';
 
 /// Library shelf listing all registered books and allowing add/edit/remove.
 class LibraryScreen extends StatefulWidget {
-  const LibraryScreen({super.key, required this.backend});
+  const LibraryScreen({
+    super.key,
+    required this.backend,
+    this.pickDirectoryFn = pickDirectory,
+    this.pickFileFn = pickBookFile,
+  });
 
   final ReaderBackend backend;
+  final DirectoryPicker pickDirectoryFn;
+  final BookFilePicker pickFileFn;
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
@@ -18,6 +27,7 @@ class LibraryScreen extends StatefulWidget {
 class _LibraryScreenState extends State<LibraryScreen> {
   List<LibraryBook> _books = const [];
   bool _loading = true;
+  bool _adding = false;
   String? _error;
 
   @override
@@ -69,14 +79,312 @@ class _LibraryScreenState extends State<LibraryScreen> {
     await _load();
   }
 
-  Future<void> _addBook() async {
-    final result = await showDialog<_BookFormResult>(
+  Future<String?> _pickFolder(String title) async {
+    try {
+      final path = await widget.pickDirectoryFn(dialogTitle: title);
+      if (path == null || path.trim().isEmpty) {
+        return null;
+      }
+      return path.trim();
+    } catch (error) {
+      _showMessage('Could not open folder picker: $error');
+      return null;
+    }
+  }
+
+  Future<String?> _pickTextFile() async {
+    try {
+      final path = await widget.pickFileFn(
+        dialogTitle: 'Select book file',
+        allowedExtensions: kBookTextExtensions.toList(),
+      );
+      if (path == null || path.trim().isEmpty) {
+        return null;
+      }
+      return path.trim();
+    } catch (error) {
+      _showMessage('Could not open file picker: $error');
+      return null;
+    }
+  }
+
+  Future<void> _showAddOptions() async {
+    final mode = await showModalBottomSheet<_AddMode>(
       context: context,
-      builder: (_) => const _BookFormDialog(),
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
+                child: Text(
+                  'Add to shelf',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              const _AddSectionLabel('Book'),
+              ListTile(
+                key: const Key('add-text-book-file-option'),
+                leading: const Icon(Icons.description_outlined),
+                title: const Text('Add book'),
+                subtitle: const Text('Choose a TXT, FB2 or EPUB file'),
+                onTap: () => Navigator.pop(context, _AddMode.textFile),
+              ),
+              ListTile(
+                key: const Key('add-text-book-folder-option'),
+                leading: const Icon(Icons.folder_copy_outlined),
+                title: const Text('Add books from folder'),
+                subtitle: const Text(
+                  'Find text books recursively inside a folder',
+                ),
+                onTap: () => Navigator.pop(context, _AddMode.textFolder),
+              ),
+              const Divider(height: 1),
+              const _AddSectionLabel('Audiobook'),
+              ListTile(
+                key: const Key('add-audio-book-folder-option'),
+                leading: const Icon(Icons.headphones_rounded),
+                title: const Text('Add audiobook'),
+                subtitle: const Text(
+                  'Choose one folder of audio files (chapter subfolders allowed)',
+                ),
+                onTap: () => Navigator.pop(context, _AddMode.audioFolder),
+              ),
+              ListTile(
+                key: const Key('add-audio-book-collection-option'),
+                leading: const Icon(Icons.library_music_outlined),
+                title: const Text('Add audiobooks from folder'),
+                subtitle: const Text(
+                  'Each subfolder is one audiobook',
+                ),
+                onTap: () =>
+                    Navigator.pop(context, _AddMode.audioCollection),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
     );
-    if (result == null) {
+    if (!mounted || mode == null) {
       return;
     }
+    switch (mode) {
+      case _AddMode.textFile:
+        await _addTextBook();
+        break;
+      case _AddMode.textFolder:
+        await _addTextBookFolder();
+        break;
+      case _AddMode.audioFolder:
+        await _addAudioBook();
+        break;
+      case _AddMode.audioCollection:
+        await _addAudioBookCollection();
+        break;
+    }
+  }
+
+  Future<void> _addTextBook() async {
+    final path = await _pickTextFile();
+    if (!mounted || path == null) {
+      return;
+    }
+    if (!isSupportedTextFile(path)) {
+      _showMessage('Unsupported book file. Choose a TXT, FB2 or EPUB file.');
+      return;
+    }
+
+    final result = await showDialog<_BookFormResult>(
+      context: context,
+      builder: (_) => _BookFormDialog(
+        initialPath: path,
+        pathLabel: 'Book file',
+        dialogTitle: 'Add a book',
+        confirmLabel: 'Add book',
+      ),
+    );
+    if (!mounted || result == null) {
+      return;
+    }
+    await _addTextBooks(
+      [result.path],
+      title: result.title,
+      author: result.author,
+    );
+  }
+
+  Future<void> _addTextBookFolder() async {
+    final parent = await _pickFolder('Select folder containing text books');
+    if (!mounted || parent == null) {
+      return;
+    }
+
+    List<String> found;
+    try {
+      found = findTextBooks(parent);
+    } catch (error) {
+      _showMessage('Could not scan "$parent": $error');
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    if (found.isEmpty) {
+      _showMessage(
+        'No supported text books (TXT, FB2, EPUB) were found inside '
+        '"$parent".',
+      );
+      return;
+    }
+
+    final selected = await showDialog<List<String>>(
+      context: context,
+      builder: (_) => _BookSelectionDialog(
+        parentPath: parent,
+        paths: found,
+        dialogTitle: 'Select books to add',
+        itemNoun: 'book',
+      ),
+    );
+    if (!mounted || selected == null || selected.isEmpty) {
+      return;
+    }
+    await _addTextBooks(selected);
+  }
+
+  Future<void> _addTextBooks(
+    List<String> paths, {
+    String title = '',
+    String author = '',
+  }) async {
+    setState(() => _adding = true);
+    var added = 0;
+    String? singleTitle;
+    final failures = <String>[];
+    try {
+      for (final path in paths) {
+        try {
+          final book = await widget.backend.addTextBook(
+            path,
+            title: paths.length == 1 ? title : '',
+            author: paths.length == 1 ? author : '',
+          );
+          added++;
+          singleTitle ??= book.displayTitle;
+        } catch (error) {
+          failures.add('${bookFolderName(path)}: $error');
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _adding = false);
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+    await _load();
+    if (!mounted) {
+      return;
+    }
+    if (added == 0) {
+      final detail = failures.isEmpty ? '' : ' ${failures.first}';
+      _showMessage('Could not add book.$detail');
+      return;
+    }
+    if (paths.length == 1) {
+      _showMessage('Added "$singleTitle" to the shelf');
+      return;
+    }
+    var message = 'Added $added ${added == 1 ? 'book' : 'books'} to the shelf';
+    if (failures.isNotEmpty) {
+      message += ' • ${failures.length} failed';
+    }
+    _showMessage(message);
+  }
+
+  Future<void> _addAudioBook() async {
+    final path = await _pickFolder('Select audiobook folder');
+    if (!mounted || path == null) {
+      return;
+    }
+    if (!hasAudioFiles(path)) {
+      _showMessage(
+        'No supported audio files were found in "$path". '
+        'Use Add book for text books.',
+      );
+      return;
+    }
+
+    final result = await showDialog<_BookFormResult>(
+      context: context,
+      builder: (_) => _BookFormDialog(
+        initialPath: path,
+        pathLabel: 'Audiobook folder',
+        dialogTitle: 'Add an audiobook',
+        confirmLabel: 'Add audio book',
+      ),
+    );
+    if (!mounted || result == null) {
+      return;
+    }
+    await _addSingleAudioBook(result);
+  }
+
+  Future<void> _addAudioBookCollection() async {
+    final parent = await _pickFolder('Select folder containing audiobooks');
+    if (!mounted || parent == null) {
+      return;
+    }
+    if (hasDirectAudioFiles(parent)) {
+      _showMessage(
+        'This folder contains audio files directly. '
+        'Use Add audiobook to add it as one audiobook.',
+      );
+      return;
+    }
+
+    List<String> found;
+    try {
+      found = findAudioBooksInFolder(parent);
+    } catch (error) {
+      _showMessage('Could not scan "$parent": $error');
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    if (found.isEmpty) {
+      _showMessage(
+        'No audiobook subfolders were found inside "$parent". '
+        'Each subfolder should contain audio files (chapter subfolders are '
+        'allowed).',
+      );
+      return;
+    }
+
+    final selected = await showDialog<List<String>>(
+      context: context,
+      builder: (_) => _BookSelectionDialog(
+        parentPath: parent,
+        paths: found,
+        dialogTitle: 'Select audiobooks to add',
+        itemNoun: 'audiobook',
+      ),
+    );
+    if (!mounted || selected == null || selected.isEmpty) {
+      return;
+    }
+    await _addAudioBooks(selected);
+  }
+
+  Future<void> _addSingleAudioBook(_BookFormResult result) async {
+    setState(() => _adding = true);
     try {
       final book = await widget.backend.addBook(
         result.path,
@@ -126,8 +434,70 @@ class _LibraryScreenState extends State<LibraryScreen> {
       await _load();
       _showMessage('Added "${book.displayTitle}" to the shelf');
     } catch (error) {
-      _showMessage('Could not add book: $error');
+      _showMessage('Could not add audiobook: $error');
+    } finally {
+      if (mounted) {
+        setState(() => _adding = false);
+      }
     }
+  }
+
+  Future<void> _addAudioBooks(List<String> folders) async {
+    setState(() => _adding = true);
+    var added = 0;
+    var undetermined = 0;
+    final failures = <String>[];
+    try {
+      for (final path in folders) {
+        try {
+          final book = await widget.backend.addBook(path);
+          added++;
+          try {
+            final opened = await widget.backend.openBook(book.id);
+            try {
+              final detection = await opened.detectLanguage();
+              if (!detection.determined) {
+                undetermined++;
+              }
+            } catch (_) {
+              // Detection can fail when no model is configured; the book is
+              // still added and can be synchronized later.
+            } finally {
+              await opened.close();
+            }
+          } catch (_) {
+            // Keep adding the remaining books even if one cannot be opened.
+          }
+        } catch (error) {
+          failures.add('${bookFolderName(path)}: $error');
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _adding = false);
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+    await _load();
+    if (!mounted) {
+      return;
+    }
+    if (added == 0) {
+      final detail = failures.isEmpty ? '' : ' ${failures.first}';
+      _showMessage('Could not add audiobooks from this folder.$detail');
+      return;
+    }
+    var message =
+        'Added $added ${added == 1 ? 'audiobook' : 'audiobooks'} to the shelf';
+    if (undetermined > 0) {
+      message += ' • $undetermined need a language';
+    }
+    if (failures.isNotEmpty) {
+      message += ' • ${failures.length} failed';
+    }
+    _showMessage(message);
   }
 
   Future<void> _editBook(LibraryBook book) async {
@@ -205,9 +575,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _addBook,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add book'),
+        onPressed: _adding ? null : _showAddOptions,
+        icon: Icon(
+          _adding ? Icons.hourglass_top_rounded : Icons.add_rounded,
+        ),
+        label: Text(_adding ? 'Adding…' : 'Add book'),
       ),
       body: _buildBody(context),
     );
@@ -235,7 +607,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             'Add a folder containing audiobook files and, optionally, a text '
             'file (TXT, FB2 or EPUB) to start reading and listening.',
         actionLabel: 'Add book',
-        onAction: _addBook,
+        onAction: _adding ? null : _showAddOptions,
       );
     }
 
@@ -543,12 +915,18 @@ class _BookFormDialog extends StatefulWidget {
     this.initialTitle = '',
     this.initialAuthor = '',
     this.editing = false,
+    this.pathLabel = 'Book folder',
+    this.dialogTitle = 'Add a book',
+    this.confirmLabel = 'Add book',
   });
 
   final String initialPath;
   final String initialTitle;
   final String initialAuthor;
   final bool editing;
+  final String pathLabel;
+  final String dialogTitle;
+  final String confirmLabel;
 
   @override
   State<_BookFormDialog> createState() => _BookFormDialogState();
@@ -556,8 +934,6 @@ class _BookFormDialog extends StatefulWidget {
 
 class _BookFormDialogState extends State<_BookFormDialog> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _pathController =
-      TextEditingController(text: widget.initialPath);
   late final TextEditingController _titleController =
       TextEditingController(text: widget.initialTitle);
   late final TextEditingController _authorController =
@@ -565,7 +941,6 @@ class _BookFormDialogState extends State<_BookFormDialog> {
 
   @override
   void dispose() {
-    _pathController.dispose();
     _titleController.dispose();
     _authorController.dispose();
     super.dispose();
@@ -573,33 +948,46 @@ class _BookFormDialogState extends State<_BookFormDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return AlertDialog(
-      title: Text(widget.editing ? 'Edit book details' : 'Add a book'),
+      title: Text(
+        widget.editing ? 'Edit book details' : widget.dialogTitle,
+      ),
       content: SizedBox(
         width: 460,
         child: Form(
           key: _formKey,
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextFormField(
-                controller: _pathController,
-                enabled: !widget.editing,
-                autofocus: !widget.editing,
-                decoration: const InputDecoration(
-                  labelText: 'Book folder path',
-                  hintText: '/home/user/books/my-book',
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Enter the book folder path';
-                  }
-                  return null;
-                },
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.pathLabel,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                    ),
+                    const SizedBox(height: 4),
+                    SelectableText(
+                      widget.initialPath,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _titleController,
+                autofocus: true,
                 decoration: const InputDecoration(
                   labelText: 'Title (optional)',
                 ),
@@ -622,23 +1010,152 @@ class _BookFormDialogState extends State<_BookFormDialog> {
         ),
         FilledButton(
           onPressed: () {
-            if (_formKey.currentState?.validate() ?? false) {
-              Navigator.pop(
-                context,
-                _BookFormResult(
-                  _pathController.text.trim(),
-                  _titleController.text.trim(),
-                  _authorController.text.trim(),
-                ),
-              );
-            }
+            Navigator.pop(
+              context,
+              _BookFormResult(
+                widget.initialPath,
+                _titleController.text.trim(),
+                _authorController.text.trim(),
+              ),
+            );
           },
-          child: Text(widget.editing ? 'Save' : 'Add'),
+          child: Text(widget.editing ? 'Save' : widget.confirmLabel),
         ),
       ],
     );
   }
 }
+
+class _BookSelectionDialog extends StatefulWidget {
+  const _BookSelectionDialog({
+    required this.parentPath,
+    required this.paths,
+    required this.dialogTitle,
+    required this.itemNoun,
+  });
+
+  final String parentPath;
+  final List<String> paths;
+  final String dialogTitle;
+  final String itemNoun;
+
+  @override
+  State<_BookSelectionDialog> createState() => _BookSelectionDialogState();
+}
+
+class _BookSelectionDialogState extends State<_BookSelectionDialog> {
+  late final Set<int> _selected = {
+    for (var i = 0; i < widget.paths.length; i++) i,
+  };
+
+  String _plural(int count) {
+    if (widget.itemNoun == 'audiobook') {
+      return count == 1 ? 'audiobook' : 'audiobooks';
+    }
+    return count == 1 ? 'book' : 'books';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: Text(widget.dialogTitle),
+      content: SizedBox(
+        width: 460,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Found ${widget.paths.length} '
+              '${_plural(widget.paths.length)} in ${widget.parentPath}',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 360),
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: widget.paths.length,
+                  itemBuilder: (context, index) {
+                    final path = widget.paths[index];
+                    return CheckboxListTile(
+                      key: ValueKey('book-folder-option-$index'),
+                      value: _selected.contains(index),
+                      onChanged: (value) {
+                        setState(() {
+                          if (value ?? false) {
+                            _selected.add(index);
+                          } else {
+                            _selected.remove(index);
+                          }
+                        });
+                      },
+                      title: Text(bookFolderName(path)),
+                      subtitle: Text(
+                        path,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      controlAffinity: ListTileControlAffinity.leading,
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _selected.isEmpty
+              ? null
+              : () {
+                  final indices = _selected.toList()..sort();
+                  Navigator.pop(
+                    context,
+                    [for (final index in indices) widget.paths[index]],
+                  );
+                },
+          child: Text(
+            'Add ${_selected.length} ${_plural(_selected.length)}',
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AddSectionLabel extends StatelessWidget {
+  const _AddSectionLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
+      child: Text(
+        label.toUpperCase(),
+        style: theme.textTheme.labelMedium?.copyWith(
+          color: theme.colorScheme.primary,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.8,
+        ),
+      ),
+    );
+  }
+}
+
+enum _AddMode { textFile, textFolder, audioFolder, audioCollection }
 
 class _MessageState extends StatelessWidget {
   const _MessageState({
@@ -653,7 +1170,7 @@ class _MessageState extends StatelessWidget {
   final String title;
   final String message;
   final String actionLabel;
-  final VoidCallback onAction;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {

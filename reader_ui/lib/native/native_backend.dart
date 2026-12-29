@@ -38,6 +38,38 @@ void _throwIfError(Map<String, Object?> result) {
 Map<String, dynamic> _asMap(Object? value) =>
     value is Map<String, dynamic> ? value : <String, dynamic>{};
 
+String _fileStem(String path) {
+  final name = path.replaceAll('\\', '/').split('/').last;
+  final dot = name.lastIndexOf('.');
+  return dot > 0 ? name.substring(0, dot) : name;
+}
+
+String _fileExtension(String path) {
+  final name = path.replaceAll('\\', '/').split('/').last;
+  final dot = name.lastIndexOf('.');
+  return dot > 0 && dot < name.length - 1
+      ? name.substring(dot + 1).toLowerCase()
+      : '';
+}
+
+String _stableHash(String value) {
+  var hash = 0x811c9dc5;
+  for (final byte in utf8.encode(value)) {
+    hash ^= byte;
+    hash = (hash * 0x01000193) & 0xffffffff;
+  }
+  return hash.toRadixString(16).padLeft(8, '0');
+}
+
+String _slug(String value) {
+  final cleaned = value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_');
+  final trimmed = cleaned.replaceAll(RegExp(r'^_+|_+$'), '');
+  if (trimmed.isEmpty) {
+    return 'book';
+  }
+  return trimmed.length > 40 ? trimmed.substring(0, 40) : trimmed;
+}
+
 List<Map<String, dynamic>> _asMapList(String json) {
   final decoded = jsonDecode(json);
   if (decoded is! List) {
@@ -116,6 +148,47 @@ class NativeBackend implements ReaderBackend {
     final engine = _ensureEngine();
     final json = _native.libraryAddJson(engine, bookDir, title, author);
     return LibraryBook.fromJson(_asMap(jsonDecode(json)));
+  }
+
+  @override
+  Future<LibraryBook> addTextBook(String textPath,
+      {String title = '', String author = ''}) async {
+    final file = File(textPath);
+    if (!file.existsSync()) {
+      throw ReaderBackendException('text file does not exist: $textPath');
+    }
+    final sourcePath = file.resolveSymbolicLinksSync();
+    final format = _fileExtension(sourcePath);
+    if (!const {'txt', 'fb2', 'epub'}.contains(format)) {
+      throw ReaderBackendException(
+        'unsupported text book format: ${format.isEmpty ? sourcePath : format}',
+      );
+    }
+
+    // Text books are single files. Give each one a stable managed cache folder
+    // under the library data directory so the registry still has a unique
+    // book directory and the per-book cache never pollutes the source folder.
+    final libraryRoot = File(libraryDbPath).parent.path;
+    final sep = Platform.pathSeparator;
+    final cacheDir = Directory(
+      '$libraryRoot${sep}text_books$sep'
+      '${_slug(_fileStem(sourcePath))}-${_stableHash(sourcePath)}',
+    );
+    cacheDir.createSync(recursive: true);
+
+    final book = await addBook(
+      cacheDir.path,
+      title: title.isEmpty ? _fileStem(sourcePath) : title,
+      author: author,
+    );
+    await setTextSource(book.id, sourcePath, format: format);
+    final books = await listBooks();
+    for (final candidate in books) {
+      if (candidate.id == book.id) {
+        return candidate;
+      }
+    }
+    return book;
   }
 
   @override

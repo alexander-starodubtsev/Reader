@@ -45,6 +45,28 @@ class FakeBackend implements ReaderBackend {
   }
 
   @override
+  Future<LibraryBook> addTextBook(String textPath,
+      {String title = '', String author = ''}) async {
+    final id = _nextId++;
+    final name = textPath.replaceAll('\\', '/').split('/').last;
+    final dot = name.lastIndexOf('.');
+    final stem = dot > 0 ? name.substring(0, dot) : name;
+    final format =
+        dot > 0 && dot < name.length - 1 ? name.substring(dot + 1).toLowerCase() : '';
+    final data = FakeBookData(
+      id: id,
+      bookDir: '/text-books/$id',
+      title: title.isEmpty ? stem : title,
+      author: author,
+      textPath: textPath,
+      textFormat: format,
+      hasAudio: false,
+    );
+    _books[id] = data;
+    return data.toLibraryBook();
+  }
+
+  @override
   Future<void> updateBook(int bookId, String title, String author) async {
     final data = _books[bookId];
     if (data == null) {

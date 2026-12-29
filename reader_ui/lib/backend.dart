@@ -17,6 +17,9 @@ abstract class ReaderBackend {
   Future<List<LibraryBook>> listBooks();
   Future<LibraryBook> addBook(String bookDir,
       {String title = '', String author = ''});
+  /// Registers a text-only book backed by a TXT, FB2 or EPUB file.
+  Future<LibraryBook> addTextBook(String textPath,
+      {String title = '', String author = ''});
   Future<void> updateBook(int bookId, String title, String author);
   Future<void> setTextSource(int bookId, String textPath,
       {String format = ''});
