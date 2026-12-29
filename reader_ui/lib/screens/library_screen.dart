@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../backend.dart';
+import '../languages.dart';
 import '../models.dart';
 import 'reader_screen.dart';
 
@@ -82,6 +83,43 @@ class _LibraryScreenState extends State<LibraryScreen> {
         title: result.title,
         author: result.author,
       );
+      if (!mounted) {
+        return;
+      }
+
+      OpenedBook? opened;
+      LanguageDetectionInfo detection =
+          const LanguageDetectionInfo.undetermined();
+      String? detectError;
+      try {
+        opened = await widget.backend.openBook(book.id);
+        try {
+          detection = await opened.detectLanguage();
+        } catch (error) {
+          detectError = error.toString();
+        }
+      } catch (error) {
+        detectError = error.toString();
+      }
+      if (!mounted) {
+        await opened?.close();
+        return;
+      }
+
+      final chosen = await showDialog<String>(
+        context: context,
+        builder: (_) =>
+            _LanguageDialog(detection: detection, error: detectError),
+      );
+      if (chosen != null && opened != null) {
+        try {
+          await opened.setLanguage(chosen);
+        } catch (error) {
+          _showMessage('Could not save book language: $error');
+        }
+      }
+      await opened?.close();
+
       if (!mounted) {
         return;
       }
@@ -364,6 +402,130 @@ class _BookCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _LanguageDialog extends StatefulWidget {
+  const _LanguageDialog({required this.detection, this.error});
+
+  final LanguageDetectionInfo detection;
+  final String? error;
+
+  @override
+  State<_LanguageDialog> createState() => _LanguageDialogState();
+}
+
+class _LanguageDialogState extends State<_LanguageDialog> {
+  bool _editing = false;
+  late String _selected = widget.detection.language.isNotEmpty
+      ? widget.detection.language
+      : (widget.error != null ? 'en' : 'en');
+
+  @override
+  Widget build(BuildContext context) {
+    final detection = widget.detection;
+    return AlertDialog(
+      title: Text(_editing
+          ? 'Choose language'
+          : detection.determined
+              ? 'Language detected'
+              : 'Language not detected'),
+      content: SizedBox(
+        width: 420,
+        child: _editing ? _buildSelector() : _buildSummary(detection),
+      ),
+      actions: _editing
+          ? [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, _selected),
+                child: const Text('Save'),
+              ),
+            ]
+          : detection.determined
+              ? [
+                  TextButton(
+                    onPressed: () => setState(() => _editing = true),
+                    child: const Text('Change'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('OK'),
+                  ),
+                ]
+              : [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Skip'),
+                  ),
+                  FilledButton(
+                    onPressed: () => setState(() => _editing = true),
+                    child: const Text('Choose language'),
+                  ),
+                ],
+    );
+  }
+
+  Widget _buildSummary(LanguageDetectionInfo detection) {
+    if (detection.determined && detection.language.isNotEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Detected language: ${languageDisplayName(detection.language)}'),
+          const SizedBox(height: 8),
+          const Text(
+            'This language will be used to transcribe and synchronize the book. '
+            'You can change it if the detection is wrong.',
+          ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          "We couldn't reliably determine this book's language. "
+          'Please choose it manually.',
+        ),
+        if (widget.error != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            widget.error!,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildSelector() {
+    final codes = <String>['', ...kLanguageNames.keys];
+    if (!codes.contains(_selected)) {
+      codes.add(_selected);
+    }
+    return DropdownButtonFormField<String>(
+      key: const Key('book-language-selector'),
+      initialValue: _selected,
+      decoration: const InputDecoration(labelText: 'Book language'),
+      items: codes
+          .map((code) => DropdownMenuItem<String>(
+                value: code,
+                child: Text(code.isEmpty
+                    ? 'Auto-detect'
+                    : languageDisplayName(code)),
+              ))
+          .toList(),
+      onChanged: (value) {
+        if (value != null) {
+          setState(() => _selected = value);
+        }
+      },
     );
   }
 }

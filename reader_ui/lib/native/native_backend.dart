@@ -326,6 +326,9 @@ class NativeOpenedBook implements OpenedBook {
               64,
             );
             break;
+          case 'detect_language':
+            json = capi.detectLanguageJson(book);
+            break;
           case 'import':
             json = capi.importTextFileJson(
               book,
@@ -347,6 +350,19 @@ class NativeOpenedBook implements OpenedBook {
   Future<BookInfo> info() async {
     final json = _capi.bookInfoJson(_book);
     return BookInfo.fromJson(_asMap(jsonDecode(json)));
+  }
+
+  @override
+  Future<LanguageDetectionInfo> detectLanguage() async {
+    final result = await _runJsonTask('detect_language');
+    _throwIfError(result);
+    return LanguageDetectionInfo.fromJson(
+        _asMap(jsonDecode(result['json'] as String)));
+  }
+
+  @override
+  Future<void> setLanguage(String language) async {
+    _ensureOk(_capi.setLanguage(_book, language));
   }
 
   @override

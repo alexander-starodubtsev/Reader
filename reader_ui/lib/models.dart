@@ -101,6 +101,8 @@ class BookInfo {
     required this.textPosition,
     required this.document,
     required this.anchorCount,
+    this.language = '',
+    this.languageSource = '',
   });
 
   final int bookId;
@@ -114,6 +116,8 @@ class BookInfo {
   final TextPosition? textPosition;
   final BookDocumentInfo? document;
   final int anchorCount;
+  final String language;
+  final String languageSource;
 
   factory BookInfo.fromJson(Map<String, dynamic> json) => BookInfo(
         bookId: (json['bookId'] as num?)?.toInt() ?? 0,
@@ -133,6 +137,41 @@ class BookInfo {
                 json['document'] as Map<String, dynamic>)
             : null,
         anchorCount: (json['anchorCount'] as num?)?.toInt() ?? 0,
+        language: json['language'] as String? ?? '',
+        languageSource: json['languageSource'] as String? ?? '',
+      );
+}
+
+/// Result of multi-sample language detection for a book.
+class LanguageDetectionInfo {
+  const LanguageDetectionInfo({
+    required this.language,
+    required this.determined,
+    required this.agreement,
+    required this.samplesAnalyzed,
+    this.languageSource = '',
+  });
+
+  const LanguageDetectionInfo.undetermined()
+      : language = '',
+        determined = false,
+        agreement = 0,
+        samplesAnalyzed = 0,
+        languageSource = '';
+
+  final String language;
+  final bool determined;
+  final double agreement;
+  final int samplesAnalyzed;
+  final String languageSource;
+
+  factory LanguageDetectionInfo.fromJson(Map<String, dynamic> json) =>
+      LanguageDetectionInfo(
+        language: json['language'] as String? ?? '',
+        determined: json['determined'] as bool? ?? false,
+        agreement: (json['agreement'] as num?)?.toDouble() ?? 0,
+        samplesAnalyzed: (json['samplesAnalyzed'] as num?)?.toInt() ?? 0,
+        languageSource: json['languageSource'] as String? ?? '',
       );
 }
 

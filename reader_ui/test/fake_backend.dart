@@ -18,6 +18,9 @@ class FakeBackend implements ReaderBackend {
     activeBook: '',
   );
   bool backgroundProcessing = true;
+  String addBookDetectedLanguage = 'en';
+  bool addBookDetectionDetermined = true;
+  String? addBookDetectionError;
 
   @override
   Future<List<LibraryBook>> listBooks() async => _books.values
@@ -33,6 +36,9 @@ class FakeBackend implements ReaderBackend {
       bookDir: bookDir,
       title: title.isEmpty ? bookDir.split('/').last : title,
       author: author,
+      detectedLanguage: addBookDetectedLanguage,
+      languageDetectionDetermined: addBookDetectionDetermined,
+      languageDetectionError: addBookDetectionError,
     );
     _books[id] = data;
     return data.toLibraryBook();
@@ -81,6 +87,9 @@ class FakeBackend implements ReaderBackend {
       bookDir: bookDir,
       title: title,
       author: author,
+      detectedLanguage: addBookDetectedLanguage,
+      languageDetectionDetermined: addBookDetectionDetermined,
+      languageDetectionError: addBookDetectionError,
     );
     _books[data.id] = data;
     return FakeOpenedBook(data);
@@ -110,6 +119,9 @@ class FakeBookData {
     List<String> paragraphs = const [],
     this.hasAudio = true,
     this.duration = 90.0,
+    this.detectedLanguage = 'en',
+    this.languageDetectionDetermined = true,
+    this.languageDetectionError,
   })  : paragraphs = paragraphs.isNotEmpty
             ? paragraphs
             : const [
@@ -128,6 +140,13 @@ class FakeBookData {
   final List<String> paragraphs;
   final bool hasAudio;
   final double duration;
+  String detectedLanguage;
+  bool languageDetectionDetermined;
+  String? languageDetectionError;
+  String language = '';
+  String languageSource = '';
+  int detectLanguageCalls = 0;
+  int setLanguageCalls = 0;
 
   final List<TextBlockNode> blocks = [];
   TextPosition? textPosition;
@@ -206,7 +225,37 @@ class FakeOpenedBook implements OpenedBook {
           updatedAt: 0,
         ),
         anchorCount: 1,
+        language: data.language,
+        languageSource: data.languageSource,
       );
+
+  @override
+  Future<LanguageDetectionInfo> detectLanguage() async {
+    data.detectLanguageCalls++;
+    final error = data.languageDetectionError;
+    if (error != null) {
+      throw ReaderBackendException(error);
+    }
+    if (data.languageDetectionDetermined) {
+      data.language = data.detectedLanguage;
+      data.languageSource = 'detected';
+      return LanguageDetectionInfo(
+        language: data.detectedLanguage,
+        determined: true,
+        agreement: 1.0,
+        samplesAnalyzed: 3,
+        languageSource: 'detected',
+      );
+    }
+    return const LanguageDetectionInfo.undetermined();
+  }
+
+  @override
+  Future<void> setLanguage(String language) async {
+    data.setLanguageCalls++;
+    data.language = language;
+    data.languageSource = language.isEmpty ? '' : 'manual';
+  }
 
   @override
   Future<List<TextBlockNode>> blocks() async => List.of(data.blocks);

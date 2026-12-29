@@ -106,6 +106,11 @@ typedef _BookImportFileC = Pointer<Utf8> Function(
 typedef _BookImportFileDart = Pointer<Utf8> Function(
     Pointer<ReaderBookHandle>, Pointer<Utf8>, Pointer<Utf8>);
 
+typedef _BookSetLanguageC = Int32 Function(
+    Pointer<ReaderBookHandle>, Pointer<Utf8>);
+typedef _BookSetLanguageDart = int Function(
+    Pointer<ReaderBookHandle>, Pointer<Utf8>);
+
 typedef _BookImportTextC = Pointer<Utf8> Function(Pointer<ReaderBookHandle>,
     Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>);
 typedef _BookImportTextDart = Pointer<Utf8> Function(Pointer<ReaderBookHandle>,
@@ -254,6 +259,12 @@ class NativeCapi {
     _bookImportFile =
         _lib.lookupFunction<_BookImportFileC, _BookImportFileDart>(
             'reader_book_import_text_file_json');
+    _bookDetectLanguage =
+        _lib.lookupFunction<_BookJsonC, _BookJsonDart>(
+            'reader_book_detect_language_json');
+    _bookSetLanguage =
+        _lib.lookupFunction<_BookSetLanguageC, _BookSetLanguageDart>(
+            'reader_book_set_language');
     _bookImportText =
         _lib.lookupFunction<_BookImportTextC, _BookImportTextDart>(
             'reader_book_import_text_json');
@@ -347,6 +358,8 @@ class NativeCapi {
   late final _BookIdDart _bookId;
   late final _BookJsonDart _bookInfo;
   late final _BookImportFileDart _bookImportFile;
+  late final _BookJsonDart _bookDetectLanguage;
+  late final _BookSetLanguageDart _bookSetLanguage;
   late final _BookImportTextDart _bookImportText;
   late final _BookNodesDart _bookNodes;
   late final _BookNodeDart _bookNode;
@@ -584,6 +597,18 @@ class NativeCapi {
 
   String bookInfoJson(Pointer<ReaderBookHandle> book) =>
       _take(_bookInfo(book), 'reader_book_info_json');
+
+  String detectLanguageJson(Pointer<ReaderBookHandle> book) =>
+      _take(_bookDetectLanguage(book), 'reader_book_detect_language_json');
+
+  int setLanguage(Pointer<ReaderBookHandle> book, String language) {
+    final lang = language.toNativeUtf8();
+    try {
+      return _bookSetLanguage(book, lang);
+    } finally {
+      malloc.free(lang);
+    }
+  }
 
   String importTextFileJson(Pointer<ReaderBookHandle> book, String path,
       String format) {

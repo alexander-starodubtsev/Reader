@@ -37,11 +37,86 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
     await tester.pumpAndSettle();
 
+    // A language confirmation dialog is shown after adding a book.
+    expect(find.text('Language detected'), findsOneWidget);
+    expect(find.text('Detected language: English (en)'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'OK'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Dune'), findsOneWidget);
     expect(find.text('Frank Herbert'), findsOneWidget);
     expect(find.text('1 book on your shelf'), findsOneWidget);
     expect((await backend.listBooks()).single.bookDir, '/books/dune');
 
+    await _disposeApp(tester);
+  });
+
+  testWidgets('added book language can be changed from the dialog',
+      (tester) async {
+    final backend = FakeBackend();
+    await tester.pumpWidget(ReaderApp(backend: backend));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add book').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Book folder path'),
+      '/books/ru-book',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Language detected'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Change'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose language'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('book-language-selector')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('German (de)').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    final book = (await backend.listBooks()).single;
+    final opened = await backend.openBook(book.id);
+    final info = await opened.info();
+    expect(info.language, 'de');
+    expect(info.languageSource, 'manual');
+
+    await _disposeApp(tester);
+  });
+
+  testWidgets('undetermined language offers manual selection', (tester) async {
+    final backend = FakeBackend()
+      ..addBookDetectionDetermined = false
+      ..addBookDetectedLanguage = '';
+    await tester.pumpWidget(ReaderApp(backend: backend));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add book').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Book folder path'),
+      '/books/mystery',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Language not detected'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Choose language'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Choose language'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('book-language-selector')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('German (de)').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    final book = (await backend.listBooks()).single;
+    final opened = await backend.openBook(book.id);
+    expect((await opened.info()).language, 'de');
     await _disposeApp(tester);
   });
 

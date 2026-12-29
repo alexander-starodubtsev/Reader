@@ -34,6 +34,10 @@ abstract class OpenedBook {
   int get bookId;
 
   Future<BookInfo> info();
+  /// Runs multi-position language detection and persists a confident result.
+  Future<LanguageDetectionInfo> detectLanguage();
+  /// Sets a manual language code (empty resets to automatic detection).
+  Future<void> setLanguage(String language);
   Future<List<TextBlockNode>> blocks();
   Future<TextBlockNode?> node(int nodeId);
   Future<SearchResponseInfo> search(String query,
