@@ -1,0 +1,25 @@
+repos:
+  - repo: https://github.com/pre-commit/mirrors-clang-format
+    rev: v19.1.0
+    hooks:
+      - id: clang-format
+        types_or: [c++, c]
+  - repo: local
+    hooks:
+      - id: clang-tidy
+        name: clang-tidy
+        entry: just lint
+        language: system
+        files: '\.(c|cc|cpp|cxx)$'
+      - id: cppcheck
+        name: cppcheck
+        entry: just cppcheck
+        language: system
+        pass_filenames: false
+        files: '(\.(c|cc|cpp|cxx|h|hpp)$|(^|/)CMakeLists\.txt$)'
+      - id: tests
+        name: tests
+        entry: just test
+        language: system
+        pass_filenames: false
+        files: '(\.(c|cc|cpp|cxx|h|hpp)$|(^|/)CMakeLists\.txt$|^CMakePresets\.json$|^conanfile\.txt$|^justfile$)'

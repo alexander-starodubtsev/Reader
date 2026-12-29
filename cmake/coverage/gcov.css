@@ -1,0 +1,830 @@
+/*
+
+- ============================================================
+- READER — ENTERPRISE DARK
+- Version: 3.0
+- Design: Premium / Corporate / Engineering Dashboard
+- ============================================================ */
+
+/* ------------------------------------------------------------
+
+1. Design system ------------------------------------------------------------ */
+
+:root { color-scheme: dark;
+
+/* Backgrounds */
+--bg: #090d14;
+--bg-secondary: #0d131d;
+--bg-tertiary: #111a27;
+
+/* Surfaces */
+--surface: #111a26;
+--surface-2: #151f2d;
+--surface-3: #1b2838;
+--surface-hover: #202f42;
+
+/* Borders */
+--border: #263448;
+--border-soft: #1c2939;
+--border-strong: #35475e;
+
+/* Typography */
+--text: #edf3fa;
+--text-secondary: #b2bfd0;
+--text-muted: #78899e;
+--text-disabled: #536276;
+
+/* Primary accent */
+--accent: #82b8ff;
+--accent-strong: #5e9ff5;
+--accent-soft: #172d48;
+--accent-border: #294b73;
+
+/* Coverage: high */
+--green: #6ed6aa;
+--green-bg: #142e29;
+--green-border: #285441;
+
+/* Coverage: medium */
+--yellow: #e8c477;
+--yellow-bg: #30291c;
+--yellow-border: #59482b;
+
+/* Coverage: low */
+--red: #ed9298;
+--red-bg: #332126;
+--red-border: #61343d;
+
+/* Neutral */
+--neutral: #9aa9bb;
+--neutral-bg: #202b39;
+
+/* Radius */
+--radius-xs: 4px;
+--radius-sm: 6px;
+--radius: 9px;
+--radius-lg: 12px;
+--radius-xl: 16px;
+
+/* Fonts */
+--font-ui: Inter, "Segoe UI",
+           -apple-system, BlinkMacSystemFont, sans-serif;
+
+--font-code: "JetBrains Mono",
+             "Cascadia Code",
+             "Fira Code",
+             Consolas, monospace;
+
+/* Shadows */
+--shadow-soft: 0 2px 8px rgba(0, 0, 0, .18);
+--shadow-card: 0 5px 18px rgba(0, 0, 0, .22);
+--shadow-deep: 0 12px 32px rgba(0, 0, 0, .28);
+
+
+}
+
+/* ------------------------------------------------------------
+
+2. Global ------------------------------------------------------------ */
+
+- { box-sizing: border-box; }
+
+html { color-scheme: dark; background: var(--bg); scroll-behavior: smooth; }
+
+body { margin: 0; padding: 32px 40px;
+
+color: var(--text);
+background: var(--bg);
+
+font-family: var(--font-ui);
+font-size: 13px;
+line-height: 1.65;
+
+-webkit-font-smoothing: antialiased;
+-moz-osx-font-smoothing: grayscale;
+text-rendering: optimizeLegibility;
+
+
+}
+
+/* ------------------------------------------------------------
+
+3. Typography ------------------------------------------------------------ */
+
+h1, h2, h3, h4 { color: var(--text); font-family: var(--font-ui); font-weight: 650; letter-spacing: -.035em; line-height: 1.3; }
+
+h1 { font-size: 29px; font-weight: 700; letter-spacing: -.045em; }
+
+h2 { font-size: 21px; font-weight: 650; }
+
+h3 { font-size: 17px; font-weight: 650; }
+
+h4 { font-size: 14px; font-weight: 650; }
+
+p { color: var(--text-secondary); }
+
+small { color: var(--text-muted); font-size: 11px; }
+
+strong, b { color: var(--text); font-weight: 650; }
+
+/* ------------------------------------------------------------
+
+4. Links ------------------------------------------------------------ */
+
+a:link { color: var(--accent); text-decoration: none; transition: color .16s ease; }
+
+a:visited { color: #a9a0dc; text-decoration: none; }
+
+a:hover { color: #b9d7ff; text-decoration: none; }
+
+a:active { color: #d7e8ff; }
+
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
+
+/* ------------------------------------------------------------
+
+5. Main title ------------------------------------------------------------ */
+
+td.title { padding: 16px 0 26px;
+
+color: var(--text);
+text-align: left;
+
+font-family: var(--font-ui);
+font-size: 29px;
+font-weight: 750;
+font-style: normal;
+letter-spacing: -.045em;
+
+
+}
+
+/* ------------------------------------------------------------
+
+6. Header information ------------------------------------------------------------ */
+
+td.subTableHeader { padding: 11px 14px;
+
+color: var(--text-secondary);
+background: var(--surface-2);
+
+text-align: center;
+vertical-align: middle;
+
+font-family: var(--font-ui);
+font-size: 12px;
+font-weight: 650;
+
+border-bottom: 1px solid var(--border);
+
+
+}
+
+td.headerItem { padding: 7px 13px 7px 0;
+
+color: var(--text-muted);
+text-align: right;
+vertical-align: top;
+white-space: nowrap;
+
+font-family: var(--font-ui);
+font-weight: 500;
+
+
+}
+
+td.headerValue { padding: 7px 11px;
+
+color: var(--accent);
+
+font-family: var(--font-ui);
+font-weight: 650;
+white-space: nowrap;
+
+
+}
+
+td.headerCovTableHead { padding: 9px 12px;
+
+color: var(--text-muted);
+text-align: center;
+white-space: nowrap;
+
+font-family: var(--font-ui);
+font-size: 10px;
+font-weight: 650;
+letter-spacing: .055em;
+text-transform: uppercase;
+
+
+}
+
+td.headerCovTableEntry { padding: 9px 14px;
+
+color: var(--text-secondary);
+text-align: right;
+white-space: nowrap;
+
+background: var(--surface-2);
+border: 1px solid var(--border-soft);
+border-radius: var(--radius-sm);
+
+font-weight: 650;
+font-variant-numeric: tabular-nums;
+
+
+}
+
+td.headerCovTableEntryHi { padding: 9px 14px;
+
+color: var(--green);
+text-align: right;
+white-space: nowrap;
+
+background: var(--green-bg);
+border: 1px solid var(--green-border);
+border-radius: var(--radius-sm);
+
+font-weight: 700;
+font-variant-numeric: tabular-nums;
+
+
+}
+
+td.headerCovTableEntryMed { padding: 9px 14px;
+
+color: var(--yellow);
+text-align: right;
+white-space: nowrap;
+
+background: var(--yellow-bg);
+border: 1px solid var(--yellow-border);
+border-radius: var(--radius-sm);
+
+font-weight: 700;
+font-variant-numeric: tabular-nums;
+
+
+}
+
+td.headerCovTableEntryLo { padding: 9px 14px;
+
+color: var(--red);
+text-align: right;
+white-space: nowrap;
+
+background: var(--red-bg);
+border: 1px solid var(--red-border);
+border-radius: var(--radius-sm);
+
+font-weight: 700;
+font-variant-numeric: tabular-nums;
+
+
+}
+
+td.headerValueLeg { padding: 7px 10px;
+
+color: var(--text-muted);
+
+font-family: var(--font-ui);
+font-size: 10px;
+white-space: nowrap;
+
+
+}
+
+td.ruler { height: 1px; background: var(--border); }
+
+td.versionInfo { padding: 12px;
+
+color: var(--text-muted);
+text-align: center;
+
+font-family: var(--font-ui);
+font-size: 10px;
+font-style: normal;
+
+
+}
+
+/* ------------------------------------------------------------
+
+7. Tables ------------------------------------------------------------ */
+
+table { border-collapse: separate; border-spacing: 0;
+
+color: var(--text);
+
+
+}
+
+/* Table header */
+
+td.tableHead { padding: 13px 15px;
+
+color: #aebdd0;
+background: var(--surface-2);
+
+border-top: 1px solid var(--border);
+border-bottom: 1px solid var(--border);
+
+text-align: center;
+white-space: nowrap;
+
+font-family: var(--font-ui);
+font-size: 10px;
+font-weight: 750;
+letter-spacing: .075em;
+text-transform: uppercase;
+
+
+}
+
+span.tableHeadSort { padding-right: 5px; color: var(--accent); }
+
+/* File names */
+
+td.coverFile { padding: 12px 16px;
+
+color: var(--accent);
+background: var(--surface);
+
+font-family: var(--font-code);
+font-size: 11px;
+font-weight: 500;
+
+
+}
+
+/* Owner */
+
+td.overallOwner { padding: 11px 14px;
+
+color: var(--text-secondary);
+background: var(--surface);
+
+text-align: center;
+font-family: var(--font-ui);
+font-weight: 600;
+
+
+}
+
+td.ownerName { padding: 11px 14px;
+
+color: var(--text-secondary);
+background: var(--surface-2);
+
+text-align: right;
+font-family: var(--font-ui);
+
+
+}
+
+/* Coverage bars */
+
+td.coverBar, td.owner_coverBar { padding: 10px 14px; background: var(--surface); }
+
+td.coverBarOutline { background: var(--surface-3); }
+
+/* ------------------------------------------------------------
+
+8. Coverage levels ------------------------------------------------------------ */
+
+td.coverPerHi, td.owner_coverPerHi { padding: 10px 14px;
+
+color: var(--green);
+background: var(--green-bg);
+
+text-align: right;
+font-family: var(--font-ui);
+font-weight: 700;
+font-variant-numeric: tabular-nums;
+
+
+}
+
+td.coverPerMed, td.owner_coverPerMed { padding: 10px 14px;
+
+color: var(--yellow);
+background: var(--yellow-bg);
+
+text-align: right;
+font-family: var(--font-ui);
+font-weight: 700;
+font-variant-numeric: tabular-nums;
+
+
+}
+
+td.coverPerLo, td.owner_coverPerLo { padding: 10px 14px;
+
+color: var(--red);
+background: var(--red-bg);
+
+text-align: right;
+font-family: var(--font-ui);
+font-weight: 700;
+font-variant-numeric: tabular-nums;
+
+
+}
+
+td.coverNumDflt, td.coverNumHi, td.coverNumMed, td.coverNumLo, td.owner_coverNumHi, td.owner_coverNumMed, td.owner_coverNumLo { padding: 10px 14px;
+
+color: var(--text-secondary);
+background: var(--surface);
+
+text-align: right;
+white-space: nowrap;
+
+font-family: var(--font-ui);
+font-variant-numeric: tabular-nums;
+
+
+}
+
+td.ownerTla { padding: 10px 14px;
+
+color: var(--text-secondary);
+background: var(--surface-2);
+
+text-align: right;
+white-space: nowrap;
+
+font-family: var(--font-ui);
+
+
+}
+
+/* ------------------------------------------------------------
+
+9. Detail links ------------------------------------------------------------ */
+
+a.detail:link, a.detail:visited { color: var(--accent); font-size: 11px; font-weight: 600; }
+
+a.detail:hover { color: #c1dcff; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ------------------------------------------------------------
+
+10. Test details ------------------------------------------------------------ */
+
+td.testName { padding: 11px 14px;
+
+color: var(--text-secondary);
+background: var(--surface);
+
+text-align: right;
+font-family: var(--font-ui);
+
+
+}
+
+td.testPer, td.testNum { padding: 11px 14px;
+
+color: var(--text);
+background: var(--surface);
+
+text-align: right;
+font-family: var(--font-ui);
+font-variant-numeric: tabular-nums;
+
+
+}
+
+dt { margin-bottom: 7px;
+
+color: var(--text);
+font-family: var(--font-ui);
+font-weight: 700;
+
+
+}
+
+td.testDescription { padding: 18px 22px;
+
+color: var(--text-secondary);
+background: var(--surface-2);
+
+border: 1px solid var(--border-soft);
+border-radius: var(--radius-lg);
+
+
+}
+
+/* ------------------------------------------------------------
+
+11. Function coverage ------------------------------------------------------------ */
+
+td.coverFn { padding: 11px 15px;
+
+color: var(--accent);
+background: var(--surface);
+
+font-family: var(--font-code);
+font-size: 11px;
+
+
+}
+
+td.coverFnLo, td.coverFnAliasLo { padding: 10px 14px;
+
+color: var(--red);
+background: var(--red-bg);
+
+text-align: right;
+font-family: var(--font-ui);
+font-weight: 700;
+
+
+}
+
+td.coverFnHi, td.coverFnAliasHi { padding: 10px 14px;
+
+color: var(--green);
+background: var(--green-bg);
+
+text-align: right;
+font-family: var(--font-ui);
+font-weight: 700;
+
+
+}
+
+td.coverFnAlias { padding: 10px 14px;
+
+color: var(--text-secondary);
+background: var(--surface-2);
+
+font-family: var(--font-code);
+font-size: 11px;
+
+
+}
+
+/* ------------------------------------------------------------
+
+12. Source code ------------------------------------------------------------ */
+
+pre.source { margin-top: 9px; padding: 17px 19px;
+
+color: #d7e2f0;
+background: #0b111b;
+
+border: 1px solid var(--border);
+border-radius: var(--radius-lg);
+
+box-shadow: var(--shadow-soft);
+
+font-family: var(--font-code);
+font-size: 11px;
+line-height: 1.8;
+
+white-space: pre;
+tab-size: 4;
+
+
+}
+
+pre.sourceHeading { margin: 0; padding: 12px 16px;
+
+color: #b8c8db;
+background: var(--surface-2);
+
+border: 1px solid var(--border);
+border-radius: var(--radius-lg);
+
+font-family: var(--font-code);
+font-size: 11px;
+font-weight: 600;
+
+white-space: pre;
+
+
+}
+
+span.lineNum { color: #667991; background: var(--surface-2); }
+
+span.coverLegendCov { padding: 4px 11px;
+
+color: var(--green);
+background: var(--green-bg);
+
+border: 1px solid var(--green-border);
+border-radius: var(--radius-xs);
+
+
+}
+
+span.coverLegendNoCov { padding: 4px 11px;
+
+color: var(--red);
+background: var(--red-bg);
+
+border: 1px solid var(--red-border);
+border-radius: var(--radius-xs);
+
+
+}
+
+/* ------------------------------------------------------------
+
+13. Coverage legend ------------------------------------------------------------ */
+
+td.headerValueLegL { padding: 7px 11px;
+
+color: var(--red);
+background: var(--red-bg);
+
+text-align: center;
+white-space: nowrap;
+
+font-family: var(--font-ui);
+font-size: 10px;
+font-weight: 650;
+
+
+}
+
+td.headerValueLegM { padding: 7px 11px;
+
+color: var(--yellow);
+background: var(--yellow-bg);
+
+text-align: center;
+white-space: nowrap;
+
+font-family: var(--font-ui);
+font-size: 10px;
+font-weight: 650;
+
+
+}
+
+td.headerValueLegH { padding: 7px 11px;
+
+color: var(--green);
+background: var(--green-bg);
+
+text-align: center;
+white-space: nowrap;
+
+font-family: var(--font-ui);
+font-size: 10px;
+font-weight: 650;
+
+
+}
+
+span.coverLegendCovLo, span.coverLegendCovMed, span.coverLegendCovHi { padding: 4px 10px; border-radius: var(--radius-xs); }
+
+span.coverLegendCovLo { color: var(--red); background: var(--red-bg); }
+
+span.coverLegendCovMed { color: var(--yellow); background: var(--yellow-bg); }
+
+span.coverLegendCovHi { color: var(--green); background: var(--green-bg); }
+
+/* ------------------------------------------------------------
+
+14. Branch coverage ------------------------------------------------------------ */
+
+a.branchTla:link, a.branchTla:visited { color: var(--text-secondary); }
+
+a.branchTla:hover { color: var(--accent); }
+
+/* ------------------------------------------------------------
+
+15. Test coverage / TLA ------------------------------------------------------------ */
+
+/* Low coverage */
+
+td.tlaUNC, td.tlaBgUNC, span.tlaUNC, span.tlaBgUNC, a.tlaBgUNC, td.tlaLBC, td.tlaBgLBC, span.tlaLBC, span.tlaBgLBC, a.tlaBgLBC, td.tlaUIC, td.tlaBgUIC, span.tlaUIC, span.tlaBgUIC, a.tlaBgUIC, td.tlaUBC, td.tlaBgUBC, span.tlaUBC, span.tlaBgUBC, a.tlaBgUBC { color: var(--red); background: var(--red-bg); }
+
+/* High coverage */
+
+td.tlaGBC, td.tlaBgGBC, span.tlaGBC, span.tlaBgGBC, a.tlaBgGBC, td.tlaGIC, td.tlaBgGIC, span.tlaGIC, span.tlaBgGIC, a.tlaBgGIC, td.tlaGNC, td.tlaBgGNC, span.tlaGNC, span.tlaBgGNC, a.tlaBgGNC, td.tlaCBC, td.tlaBgCBC, span.tlaCBC, span.tlaBgCBC, a.tlaBgCBC { color: var(--green); background: var(--green-bg); }
+
+/* Neutral coverage */
+
+td.tlaEUB, td.tlaBgEUB, span.tlaEUB, span.tlaBgEUB, a.tlaBgEUB, td.tlaECB, td.tlaBgECB, span.tlaECB, span.tlaBgECB, a.tlaBgECB, td.tlaDUB, td.tlaBgDUB, span.tlaDUB, span.tlaBgDUB, a.tlaBgDUB, td.tlaDCB, td.tlaBgDCB, span.tlaDCB, span.tlaBgDCB, a.tlaBgDCB { color: var(--neutral); background: var(--neutral-bg); }
+
+/* TLA headers */
+
+td.headerCovTableHeadUNC, td.headerCovTableHeadLBC, td.headerCovTableHeadUIC, td.headerCovTableHeadUBC { color: var(--red); background: var(--red-bg); }
+
+td.headerCovTableHeadGBC, td.headerCovTableHeadGIC, td.headerCovTableHeadGNC, td.headerCovTableHeadCBC { color: var(--green); background: var(--green-bg); }
+
+td.headerCovTableHeadEUB, td.headerCovTableHeadECB, td.headerCovTableHeadDUB, td.headerCovTableHeadDCB { color: var(--neutral); background: var(--neutral-bg); }
+
+/* ------------------------------------------------------------
+
+16. Missed bins ------------------------------------------------------------ */
+
+span.missBins { padding: 2px 5px;
+
+color: var(--red);
+background: var(--red-bg);
+
+border-radius: var(--radius-xs);
+font-weight: 650;
+
+
+}
+
+/* ------------------------------------------------------------
+
+17. General refinements ------------------------------------------------------------ */
+
+hr { height: 1px; border: 0; background: var(--border); }
+
+/* Form controls */
+
+input, select, button { color: var(--text); background: var(--surface-2);
+
+border: 1px solid var(--border);
+border-radius: var(--radius);
+
+padding: 9px 13px;
+
+font-family: var(--font-ui);
+font-size: 12px;
+
+
+}
+
+input:focus, select:focus { outline: none; border-color: var(--accent-strong); box-shadow: 0 0 0 3px rgba(94, 159, 245, .12); }
+
+button { cursor: pointer;
+
+font-weight: 600;
+
+transition:
+    background .18s ease,
+    border-color .18s ease,
+    color .18s ease;
+
+
+}
+
+button:hover { color: white; background: var(--surface-hover); border-color: var(--border-strong); }
+
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* Selection */
+
+{ color: #ffffff; background: #315d91; }
+
+/* ------------------------------------------------------------
+
+18. Table refinements ------------------------------------------------------------ */
+
+/* Smooth hover without changing coverage colors */
+
+td.coverFile, td.overallOwner, td.ownerName, td.coverFn, td.testName, td.testPer, td.testNum { transition: background-color .15s ease; }
+
+/* ------------------------------------------------------------
+
+19. Responsive ------------------------------------------------------------ */
+
+@media (max-width: 1000px) { body { padding: 22px; overflow-x: auto; }
+
+td.title {
+    font-size: 25px;
+}
+
+
+}
+
+@media (max-width: 600px) { body { padding: 13px; font-size: 12px; }
+
+td.title {
+    font-size: 22px;
+    padding-bottom: 19px;
+}
+
+td.tableHead {
+    padding: 10px;
+    font-size: 9px;
+}
+
+td.coverFile,
+td.coverFn {
+    font-size: 10px;
+}
+
+pre.source {
+    font-size: 10px;
+    padding: 11px;
+}
+
+
+}
+
+/* ------------------------------------------------------------
+
+20. Accessibility ------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+
+/* ------------------------------------------------------------ END — READER ENTERPRISE DARK 3.0 ------------------------------------------------------------ */

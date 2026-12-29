@@ -1,0 +1,60 @@
+name: Tests
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+      - develop
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install just
+        uses: extractions/setup-just@v2
+
+      - name: Install tools
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*msprod* || true
+          sudo apt-get update
+          sudo apt-get install -y ninja-build sccache pkg-config autoconf automake libtool make m4 bison flex nasm yasm
+          pipx install cmake
+          pipx install conan
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Conan packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.conan2
+          key: conan-${{ runner.os }}-Debug-${{ hashFiles('conanfile.txt', 'conanfile.py', 'conan.lock') }}
+          restore-keys: |
+            conan-${{ runner.os }}-Debug-
+
+      - name: Install Conan dependencies
+        run: |
+          conan profile detect --force
+          just conan-debug
+
+      - name: Build and run tests
+        run: just test

@@ -1,0 +1,19 @@
+/* Reader-specific tweaks on top of doxygen-awesome-css. */
+
+html {
+    --content-maxwidth: 1100px;
+}
+
+#projectbrief {
+    font-style: italic;
+}
+
+/* Keep long API signatures readable in member declarations. */
+.memname {
+    white-space: normal;
+}
+
+/* Highlight module group headers slightly. */
+div.groupheader {
+    margin-top: 1.2em;
+}
